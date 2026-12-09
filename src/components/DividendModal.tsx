@@ -230,7 +230,7 @@ export const DividendModal: React.FC<DividendModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-[#121824] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden my-6">
+      <div className="relative w-full max-w-lg max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-[#121824] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col">
         
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-[#171e2e]">

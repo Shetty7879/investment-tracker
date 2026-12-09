@@ -6,6 +6,7 @@ import {
   isCommodityCategory
 } from './portfolioCalculationService';
 import { resolveMarketSymbol } from './marketSymbolService';
+import { getConsolidatedHoldings, isHoldingActive } from '../utils/consolidation';
 
 export interface HoldingValuationResult {
   holdingId: string;
@@ -26,7 +27,9 @@ export interface HoldingValuationResult {
 }
 
 export interface AssetClassAllocationItem {
+  category: string;
   name: string;
+  marketValue: number;
   value: number;
   percentage: number;
   holdingCount: number;
@@ -100,21 +103,14 @@ export const getPortfolioValuation = (
   marketPrices: Record<string, MarketPriceData>,
   ownerFilter: string = 'All'
 ): PortfolioValuationSummary => {
-  const activeHoldings = investments.filter(inv => {
-    if (ownerFilter !== 'All' && inv.owner !== ownerFilter) return false;
-    if (inv.category === 'IPOs' || inv.assetType === 'IPOs') {
-      const status = inv.ipoAllotmentStatus || 'Applied';
-      const isAllotted = status === 'Allotted' || status === 'Partially Allotted' || status === 'Listed' || status === 'Sold';
-      if (!isAllotted) return false;
-    }
-    const qty = inv.quantity ?? inv.weightGrams ?? 0;
-    if (qty <= 0) return false;
-    return true;
-  });
+  // 1. Get consolidated holdings using authoritative engine
+  const consolidated = getConsolidatedHoldings(investments, transactions, marketPrices);
 
-  const holdingsValuation: HoldingValuationResult[] = activeHoldings.map(inv =>
-    getHoldingValuation(inv, transactions, marketPrices)
-  );
+  // 2. Filter active holdings matching ownerFilter
+  const activeHoldings = consolidated.filter(h => {
+    if (ownerFilter !== 'All' && h.primaryInvestment.owner !== ownerFilter) return false;
+    return isHoldingActive(h);
+  });
 
   const CORE_6_CLASSES = ['Stocks', 'Mutual Funds', 'ETFs', 'Gold', 'Silver', 'Platinum'];
 
@@ -139,6 +135,42 @@ export const getPortfolioValuation = (
   let unvaluedHoldingsCount = 0;
   let totalInvested = 0;
 
+  const holdingsValuation: HoldingValuationResult[] = activeHoldings.map(h => {
+    const inv = h.primaryInvestment;
+    const cat = h.category || inv.category || inv.assetType || 'Stocks';
+    const rawSym = h.symbol || inv.symbol?.trim() || '';
+    const resolved = resolveMarketSymbol(rawSym || h.assetName, cat as any);
+
+    // Group transactions for this consolidated holding
+    const groupInvIds = new Set(h.investments.map(i => i.id));
+    const parentTxs = transactions.filter(t => groupInvIds.has(t.investmentId));
+    const valResult = calculateHoldingMarketValue(inv, parentTxs, marketPrices);
+
+    const isCommodity = isCommodityCategory(cat);
+    const weightUnit = isCommodity ? (inv.weightUnit || 'g') : undefined;
+    const weightGrams = isCommodity ? (valResult.unitInGrams ?? inv.weightGrams ?? valResult.effectiveQuantity ?? inv.quantity ?? 0) : undefined;
+
+    const normalizedCat = normalizeValuationCategory(cat);
+
+    return {
+      holdingId: inv.id,
+      assetName: h.assetName,
+      assetType: cat,
+      normalizedCategory: normalizedCat,
+      quantity: h.currentQuantity,
+      weightGrams,
+      weightUnit,
+      symbol: rawSym,
+      yahooSymbol: resolved.yahooSymbol,
+      currentPrice: valResult.effectivePrice ?? inv.currentPrice ?? null,
+      marketValue: valResult.marketValue,
+      investedAmount: h.investedAmount,
+      valuationSource: valResult.valuationSource,
+      isValued: valResult.isValued && valResult.marketValue !== null,
+      reason: valResult.reason
+    };
+  });
+
   holdingsValuation.forEach(hv => {
     totalInvested += hv.investedAmount;
     const cat = hv.normalizedCategory;
@@ -158,7 +190,9 @@ export const getPortfolioValuation = (
     const value = assetClassTotals[name] || 0;
     const pct = totalMarketValue > 0 ? (value / totalMarketValue) * 100 : 0;
     return {
+      category: name,
       name,
+      marketValue: safeRound(value),
       value: safeRound(value),
       percentage: Math.round(pct * 10) / 10,
       holdingCount: holdingCounts[name] || 0

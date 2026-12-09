@@ -136,6 +136,10 @@ export const Investments: React.FC = () => {
   const handleOpenTransactions = (holding: ConsolidatedHolding) => {
     setSelectedHolding(holding);
     setTxCurrentPage(1);
+    const txElement = document.getElementById('transactions-section');
+    if (txElement) {
+      txElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   // Filter consolidated holdings
@@ -202,35 +206,41 @@ export const Investments: React.FC = () => {
   return (
     <div className="space-y-6 animate-slide-in pb-8">
       {/* Title Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
             <Briefcase className="h-5 w-5" />
           </div>
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white m-0">📈 Investments Portfolio</h2>
-            <p className="text-sm text-slate-405 dark:text-slate-500 m-0 font-semibold">Consolidated assets and transaction history.</p>
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white m-0 truncate">📈 Investments Portfolio</h2>
+            <p className="text-xs sm:text-sm text-slate-405 dark:text-slate-500 m-0 font-semibold truncate">Consolidated assets and transaction history.</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={handleAddNew} className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            onClick={handleAddNew}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer w-full sm:w-auto min-h-[44px]"
+          >
             <Plus className="h-4 w-4" /> <span>Add Investment</span>
           </button>
         </div>
       </div>
 
       {consolidatedHoldings.length === 0 ? (
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-12 text-center shadow-sm flex flex-col items-center justify-center min-h-[350px]">
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">No investments tracked yet</h3>
-          <p className="text-sm text-slate-405 dark:text-slate-555 max-w-sm mx-auto mb-8 font-semibold">Start tracking your portfolio by adding your first investment.</p>
-          <button onClick={handleAddNew} className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm cursor-pointer">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-8 sm:p-12 text-center shadow-sm flex flex-col items-center justify-center min-h-[300px] sm:min-h-[350px]">
+          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mb-2">No investments tracked yet</h3>
+          <p className="text-xs sm:text-sm text-slate-405 dark:text-slate-555 max-w-sm mx-auto mb-6 sm:mb-8 font-semibold">Start tracking your portfolio by adding your first investment.</p>
+          <button
+            onClick={handleAddNew}
+            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm cursor-pointer min-h-[44px] w-full sm:w-auto"
+          >
             <Plus className="h-4 w-4" /> <span>Add Investment</span>
           </button>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Search & Sorter Toolbar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#0d0f17] p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-[#0d0f17] p-3.5 sm:p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm">
             {/* Search Input */}
             <div className="relative w-full md:w-80 font-semibold">
               <input
@@ -238,21 +248,21 @@ export const Investments: React.FC = () => {
                 placeholder="Search by asset name, symbol, or platform..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl bg-transparent text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] placeholder-slate-400 dark:placeholder-slate-550"
+                className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl bg-transparent text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] placeholder-slate-400 dark:placeholder-slate-550 min-h-[40px]"
               />
               <span className="absolute left-3 top-2.5 text-slate-400 dark:text-slate-555 text-xs">🔍</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
               {/* Platform Filter Dropdown */}
-              <div className="flex items-center gap-2 font-semibold">
-                <span className="text-[10px] uppercase font-bold text-slate-405 dark:text-slate-555 flex items-center gap-1">
+              <div className="flex items-center gap-2 font-semibold w-full sm:w-auto">
+                <span className="text-[10px] uppercase font-bold text-slate-405 dark:text-slate-555 flex items-center gap-1 shrink-0">
                   <Building2 className="h-3 w-3" /> Platform
                 </span>
                 <select
                   value={platformFilter}
                   onChange={e => setPlatformFilter(e.target.value)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17]"
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[40px]"
                 >
                   <option value="All">All Platforms</option>
                   {availablePlatforms.map(p => (
@@ -262,10 +272,10 @@ export const Investments: React.FC = () => {
               </div>
 
               {/* Status Filter (Strict order: All -> Active -> Sold) */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl">
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl w-full sm:w-auto justify-between">
                 <button
                   onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
                     statusFilter === 'all'
                       ? 'bg-indigo-650 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -275,7 +285,7 @@ export const Investments: React.FC = () => {
                 </button>
                 <button
                   onClick={() => setStatusFilter('active')}
-                  className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
                     statusFilter === 'active'
                       ? 'bg-indigo-650 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -285,7 +295,7 @@ export const Investments: React.FC = () => {
                 </button>
                 <button
                   onClick={() => setStatusFilter('sold')}
-                  className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
                     statusFilter === 'sold'
                       ? 'bg-indigo-650 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -296,14 +306,14 @@ export const Investments: React.FC = () => {
               </div>
 
               {/* Sorter */}
-              <div className="flex items-center gap-2 font-semibold">
-                <span className="text-[10px] uppercase font-bold text-slate-405 dark:text-slate-555 flex items-center gap-1">
+              <div className="flex items-center gap-2 font-semibold w-full sm:w-auto">
+                <span className="text-[10px] uppercase font-bold text-slate-405 dark:text-slate-555 flex items-center gap-1 shrink-0">
                   <ArrowUpDown className="h-3 w-3" /> Sort
                 </span>
                 <select
                   value={sortOption}
                   onChange={e => setSortOption(e.target.value as SortOptionType)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17]"
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[40px]"
                 >
                   <option value="latest-investment">Latest Transaction</option>
                   <option value="oldest-investment">Oldest Transaction</option>
@@ -318,12 +328,12 @@ export const Investments: React.FC = () => {
             </div>
           </div>
 
-          {/* Category Filters */}
-          <div className="bg-white dark:bg-[#0d0f17] p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-550 mr-2 flex items-center gap-1">
+          {/* Category Filters (Horizontally Scrollable Container) */}
+          <div className="bg-white dark:bg-[#0d0f17] p-3 sm:p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm flex items-center gap-2 min-w-0 max-w-full overflow-hidden">
+            <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-550 shrink-0 flex items-center gap-1">
               <Filter className="h-3 w-3" /> Categories
             </span>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth min-w-0 flex-1 py-0.5">
               {[
                 { label: 'All', value: 'All' },
                 { label: 'Stock', value: 'Stock' },
@@ -341,7 +351,7 @@ export const Investments: React.FC = () => {
                 <button
                   key={opt.value}
                   onClick={() => setTypeFilter(opt.value)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
+                  className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 min-h-[32px] ${
                     typeFilter === opt.value
                       ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 shadow-sm'
                       : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-405 hover:bg-indigo-50/40 dark:hover:bg-slate-800/50 hover:text-indigo-650 dark:hover:text-indigo-400'
@@ -353,8 +363,8 @@ export const Investments: React.FC = () => {
             </div>
           </div>
 
-          {/* Desktop Table View */}
-          <div className="hidden md:block bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-sm overflow-hidden">
+          {/* Desktop & Tablet Table View (>= 640px) */}
+          <div className="hidden sm:block bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto w-full">
               <table className="w-full border-collapse text-left text-xs font-semibold">
                 <colgroup>
@@ -441,66 +451,146 @@ export const Investments: React.FC = () => {
             </div>
           </div>
 
-          {/* Mobile Card Layout */}
-          <div className="grid grid-cols-1 gap-4 md:hidden">
+          {/* Mobile Card Layout (< 640px) */}
+          <div className="grid grid-cols-1 gap-3.5 sm:hidden">
             {totalItems === 0 ? (
-              <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 p-6 text-center text-slate-500 font-semibold rounded-2xl">
-                No consolidated holdings found matching criteria.
+              <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 p-6 text-center text-slate-500 font-semibold rounded-2xl text-xs">
+                No consolidated holdings match the active filters.
               </div>
             ) : (
               paginatedHoldings.map(holding => {
-                const menuItems = [
+                const isActive = isHoldingActive(holding);
+                const badgeInfo = getHoldingStatusBadgeInfo(holding);
+                const menuItems = isActive ? [
                   { icon: <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />, label: "Buy", onClick: () => handleOpenBuy(holding) },
                   { icon: <MinusCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />, label: "Sell", onClick: () => handleOpenSell(holding) },
                   { icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />, label: "View Transactions", onClick: () => handleOpenTransactions(holding) },
                   { icon: <Scissors className="h-4 w-4 text-amber-600 dark:text-amber-400" />, label: "Split", onClick: () => handleSplit(holding.primaryInvestment) },
                   { icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />, label: "Edit", onClick: () => handleEdit(holding.primaryInvestment) }
+                ] : [
+                  { icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />, label: "View Sale Details", onClick: () => handleOpenTransactions(holding) },
+                  { icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />, label: "Edit", onClick: () => handleEdit(holding.primaryInvestment) }
                 ];
+
+                const quantityStr = formatQuantityWithUnit(
+                  holding.currentQuantity ?? holding.totalBuyQuantity,
+                  holding.category,
+                  holding.primaryInvestment?.weightUnit
+                );
+
                 return (
-                  <div key={holding.holdingKey} className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 space-y-3.5 shadow-sm">
+                  <div
+                    key={holding.holdingKey}
+                    className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 space-y-3 shadow-sm hover:border-indigo-500/30 transition-all"
+                  >
+                    {/* Card Header: Asset Logo, Name, Type, and Action Menu */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <AssetLogo
-                          asset={holding}
-                          size="sm"
-                        />
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="shrink-0 h-10 w-10 flex items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-1">
+                          <AssetLogo
+                            asset={holding}
+                            size="md"
+                          />
+                        </div>
                         <div className="min-w-0 flex-1">
-                          <h4 className="font-bold text-slate-900 dark:text-white text-sm m-0 line-clamp-1">{holding.assetName}</h4>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}>{holding.displayType}</span>
-                            <PlatformBadge name={holding.broker} />
+                          <h4 className="font-bold text-slate-900 dark:text-white text-sm m-0 truncate" title={holding.assetName}>
+                            {holding.assetName}
+                          </h4>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}>
+                              {holding.displayType}
+                            </span>
+                            {holding.symbol && (
+                              <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono font-normal truncate">
+                                {holding.symbol}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <button onClick={() => handleOpenBuy(holding)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px]">+ BUY</button>
-                        <button onClick={() => handleOpenSell(holding)} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[10px]">SELL</button>
+
+                      <div className="shrink-0 flex items-center min-h-[44px] min-w-[44px] justify-end">
+                        <InlineDisclosureMenu
+                          title="Investment Actions"
+                          ariaLabel={`Investment actions for ${holding.assetName}`}
+                          menuItems={menuItems}
+                          showDelete={true}
+                          onDelete={() => handleDelete(holding.primaryInvestment.id)}
+                        />
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-3.5 border-t border-slate-100 dark:border-slate-850 pt-3.5">
+
+                    {/* Key-Value Details Grid */}
+                    <div className="grid grid-cols-2 gap-y-2.5 gap-x-4 border-t border-slate-100 dark:border-slate-850 pt-3 text-xs font-semibold">
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Units</span>
-                        <span className="font-extrabold text-slate-900 dark:text-white">{holding.currentQuantity.toLocaleString(undefined, { maximumFractionDigits: 4 })}</span>
+                        <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Category</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-semibold mt-0.5 block truncate">{holding.category}</span>
                       </div>
+
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Avg Purchase NAV</span>
-                        <span className="font-extrabold text-slate-900 dark:text-white">{formatCurrency(holding.averageBuyPrice)}</span>
+                        <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Platform</span>
+                        <div className="mt-0.5">
+                          <PlatformBadge name={holding.broker} />
+                        </div>
                       </div>
+
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Invested</span>
-                        <span className="font-extrabold text-indigo-600 dark:text-indigo-400">{formatCurrency(holding.investedAmount)}</span>
+                        <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Invested</span>
+                        <span className="font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5 block">{formatCurrency(holding.investedAmount)}</span>
                       </div>
+
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Started Date</span>
-                        <span className="font-extrabold text-slate-900 dark:text-white">{holding.startedDate}</span>
+                        <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Quantity</span>
+                        <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">{quantityStr}</span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Age</span>
+                        <span className="font-medium text-slate-600 dark:text-slate-400 mt-0.5 block">{holding.age}</span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Status</span>
+                        <div className="mt-0.5">
+                          {badgeInfo.isStatusVisible ? (
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-block ${badgeInfo.colorClass}`}>
+                              {badgeInfo.label.toUpperCase()}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-500 inline-block">
+                              ACTIVE
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-850 pt-3">
-                      <button onClick={() => handleOpenTransactions(holding)} className="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1 hover:underline cursor-pointer">
+
+                    {/* Quick Actions Footer */}
+                    <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-850 pt-2.5">
+                      <button
+                        onClick={() => handleOpenTransactions(holding)}
+                        className="text-xs text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1.5 hover:underline cursor-pointer min-h-[36px]"
+                      >
                         <History className="h-3.5 w-3.5" />
                         <span>{holding.txCount} Transaction{holding.txCount !== 1 ? 's' : ''}</span>
                       </button>
-                      <InlineDisclosureMenu title="Investment Actions" menuItems={menuItems} showDelete={true} onDelete={() => handleDelete(holding.primaryInvestment.id)} />
+
+                      {isActive && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleOpenBuy(holding)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] cursor-pointer hover:bg-emerald-700 transition-colors min-h-[32px]"
+                          >
+                            + BUY
+                          </button>
+                          <button
+                            onClick={() => handleOpenSell(holding)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[10px] cursor-pointer hover:bg-rose-700 transition-colors min-h-[32px]"
+                          >
+                            SELL
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -526,10 +616,11 @@ export const Investments: React.FC = () => {
           )}
 
           {/* Transaction Activity Log Section at the VERY END of the page */}
-          <div id="transactions-section" className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm p-6 space-y-4">
+          <div id="transactions-section" className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm p-4 sm:p-6 space-y-4">
             {!selectedHolding ? (
-              <div className="py-8 text-center text-slate-400 dark:text-slate-500 font-semibold text-xs">
-                No investment selected. Click View Transactions on any investment to view its transaction history.
+              <div className="py-5 px-4 text-center text-slate-400 dark:text-slate-500 font-semibold text-xs">
+                <p className="font-bold text-slate-700 dark:text-slate-300 text-sm mb-1">No investment selected</p>
+                <p className="m-0 text-slate-400 dark:text-slate-500">Select an investment to view its transaction history.</p>
               </div>
             ) : (
               <>
@@ -551,21 +642,21 @@ export const Investments: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleOpenBuy(selectedHolding)}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm min-h-[36px]"
                     >
                       + BUY
                     </button>
                     <button
                       type="button"
                       onClick={() => handleOpenSell(selectedHolding)}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm"
+                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm min-h-[36px]"
                     >
                       SELL
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedHolding(null)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold text-xs transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold text-xs transition-all cursor-pointer min-h-[36px]"
                     >
                       Clear Selection
                     </button>
@@ -573,7 +664,7 @@ export const Investments: React.FC = () => {
                 </div>
 
                 {selectedHolding.transactions.length === 0 ? (
-                  <div className="py-8 text-center text-slate-400 dark:text-slate-555 font-semibold text-xs">
+                  <div className="py-6 text-center text-slate-400 dark:text-slate-555 font-semibold text-xs">
                     No transactions recorded for {selectedHolding.assetName}.
                   </div>
                 ) : (
@@ -638,7 +729,7 @@ export const Investments: React.FC = () => {
                                       showToast('Transaction deleted successfully.', 'info');
                                     }
                                   }}
-                                  className="p-1 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition-all cursor-pointer"
+                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition-all cursor-pointer min-h-[32px] min-w-[32px]"
                                   title="Delete Transaction"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />

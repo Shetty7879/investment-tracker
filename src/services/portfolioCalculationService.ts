@@ -54,13 +54,23 @@ export interface GoalMetrics {
 }
 
 /**
+ * Helper to identify if a category represents a mutual fund.
+ */
+export const isMutualFundCategory = (cat?: string): boolean => {
+  if (!cat) return false;
+  const clean = cat.trim().toLowerCase();
+  return clean === 'mutual fund' || clean === 'mutual funds' || clean === 'mf';
+};
+
+/**
  * Helper to identify if a category represents a commodity.
  */
 export const isCommodityCategory = (cat?: string): boolean => {
   if (!cat) return false;
   const clean = cat.trim().toLowerCase();
   return clean === 'gold' || clean === 'silver' || clean === 'platinum' ||
-         clean === 'digital gold' || clean === 'digital silver' || clean === 'digital platinum';
+         clean === 'digital gold' || clean === 'digital silver' || clean === 'digital platinum' ||
+         clean.includes('gold') || clean.includes('silver') || clean.includes('platinum') || clean.includes('sgb');
 };
 
 /**
@@ -122,7 +132,7 @@ export const getEffectiveTransactions = (inv: Investment, allTxs: Transaction[])
   const holdingTxs = allTxs.filter(tx => tx.investmentId === inv.id);
   if (holdingTxs.length > 0) {
     const sorted = [...holdingTxs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    const isMF = inv.category === 'Mutual Funds' || inv.assetType === 'Mutual Funds';
+    const isMF = isMutualFundCategory(inv.category || inv.assetType);
     if (isMF) {
       return sorted.map(tx => {
         const metrics = getMutualFundTransactionMetrics(tx, inv);
@@ -142,7 +152,7 @@ export const getEffectiveTransactions = (inv: Investment, allTxs: Transaction[])
   let price = inv.buyPrice ?? inv.currentPrice ?? 0;
   const category = inv.category || inv.assetType || 'Stocks';
 
-  if (category === 'Mutual Funds') {
+  if (isMutualFundCategory(category)) {
     const mf = getMutualFundMetrics(inv);
     qty = mf.units;
     price = mf.nav;
@@ -164,7 +174,7 @@ export const getEffectiveTransactions = (inv: Investment, allTxs: Transaction[])
       type: 'BUY',
       quantity: qty,
       price: price,
-      amount: category === 'Mutual Funds'
+      amount: isMutualFundCategory(category)
         ? getMutualFundMetrics(inv).investedAmount
         : isCommodityCategory(category)
           ? (() => {
@@ -336,7 +346,7 @@ export const calculateHoldingMarketValue = (
 
   txList.forEach(tx => {
     if (tx.type === 'BUY') {
-      const grossCost = cat === 'Mutual Funds' ? tx.amount : (tx.quantity * tx.price);
+      const grossCost = isMutualFundCategory(cat) ? tx.amount : (tx.quantity * tx.price);
       const totalCost = grossCost + tx.charges;
       const nextQuantity = currentQuantity + tx.quantity;
       if (nextQuantity > 0) {
@@ -399,7 +409,7 @@ export const calculateHoldingMarketValue = (
     }
 
     const resolvedNav = livePrice ?? validNav ?? validCurrentPrice ?? null;
-    const fallbackNav = resolvedNav ?? (validBuyPrice || (averageBuyPrice > 0 ? averageBuyPrice : (totalInvestedCost > 0 && currentQuantity > 0 ? totalInvestedCost / currentQuantity : null)));
+    const fallbackNav = resolvedNav ?? (validBuyPrice || (averageBuyPrice > 0 ? averageBuyPrice : (totalInvestedCost > 0 && currentQuantity > 0 ? totalInvestedCost / currentQuantity : (inv.investedAmount && currentQuantity > 0 ? inv.investedAmount / currentQuantity : null))));
 
     if (fallbackNav !== null && fallbackNav > 0) {
       const units = currentQuantity;
@@ -517,7 +527,7 @@ export const calculateHoldingMarketValue = (
   // Fallback to purchase price / cost basis as valid valuation baseline when live quotes are unavailable
   const fallbackPrice = (inv.buyPrice && inv.buyPrice > 0)
     ? inv.buyPrice
-    : (averageBuyPrice > 0 ? averageBuyPrice : (totalInvestedCost > 0 && currentQuantity > 0 ? totalInvestedCost / currentQuantity : 0));
+    : (averageBuyPrice > 0 ? averageBuyPrice : (totalInvestedCost > 0 && currentQuantity > 0 ? totalInvestedCost / currentQuantity : (inv.investedAmount && currentQuantity > 0 ? inv.investedAmount / currentQuantity : 0)));
 
   if (fallbackPrice > 0) {
     return {
@@ -603,7 +613,7 @@ export const calculateHoldingMetrics = (
   // Process transaction logs
   txList.forEach(tx => {
     if (tx.type === 'BUY') {
-      const grossCost = category === 'Mutual Funds' ? tx.amount : (tx.quantity * tx.price);
+      const grossCost = isMutualFundCategory(category) ? tx.amount : (tx.quantity * tx.price);
       const totalCost = grossCost + tx.charges;
       const nextQuantity = currentQuantity + tx.quantity;
       if (nextQuantity > 0) {
@@ -775,7 +785,7 @@ export const calculateHoldingMetrics = (
       priceStatus = 'cached';
       priceSource = category === 'Fixed Deposits' ? 'Accrued Interest' : 'Cash Balance';
       curPrice = category === 'Savings/Cash' ? 1 : undefined;
-    } else if (category === 'Mutual Funds') {
+    } else if (isMutualFundCategory(category)) {
       const livePrice = rawSym && marketPrices && marketPrices[rawSym]?.price;
       const validNav = inv.nav && inv.nav > 0 ? inv.nav : undefined;
       const validBuyPrice = inv.buyPrice && inv.buyPrice > 0 ? inv.buyPrice : undefined;
@@ -1072,7 +1082,7 @@ export const getTransactionCost = (tx: Transaction, category: string): number =>
 /** Helper to extract dynamic, normalized transaction cost resolving heuristics for Mutual Funds/commodities */
 export const getEffectiveTransactionCost = (tx: Transaction, inv: Investment): number => {
   const category = inv.category || inv.assetType || 'Stocks';
-  if (category === 'Mutual Funds') {
+  if (isMutualFundCategory(category)) {
     return getMutualFundTransactionMetrics(tx, inv).amount;
   }
   const isCommodity = isCommodityCategory(category);

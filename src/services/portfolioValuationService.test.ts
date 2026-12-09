@@ -48,7 +48,6 @@ describe('Portfolio Valuation Service Tests', () => {
         quantity: 7.494,
         buyPrice: 1067.5,
         investedAmount: 8000,
-        currentPrice: 8000, // Manual total value typo
         buyDate: '2026-01-01',
         purchaseDate: '2026-01-01',
         charges: 0,
@@ -92,6 +91,23 @@ describe('Portfolio Valuation Service Tests', () => {
         isDemo: false,
         createdAt: '',
         updatedAt: ''
+      },
+      {
+        id: 'inv-ipo-unallotted',
+        assetName: 'Swastika Infra',
+        category: 'IPOs',
+        assetType: 'IPOs',
+        quantity: 0,
+        buyPrice: 0,
+        investedAmount: 0,
+        ipoAllotmentStatus: 'Applied',
+        buyDate: '2026-01-01',
+        purchaseDate: '2026-01-01',
+        charges: 0,
+        owner: 'Me',
+        isDemo: false,
+        createdAt: '',
+        updatedAt: ''
       }
     ];
 
@@ -99,7 +115,7 @@ describe('Portfolio Valuation Service Tests', () => {
 
     // Verify non-zero valuations: Stocks, MFs, ETFs are NOT ₹0!
     expect(summary.assetClassTotals['Stocks']).toBe(10562);
-    expect(summary.assetClassTotals['Mutual Funds']).toBeCloseTo(8000, 0); // 7.494 * 1067.5 ≈ 8000
+    expect(summary.assetClassTotals['Mutual Funds']).toBeCloseTo(8000, 0);
     expect(summary.assetClassTotals['ETFs']).toBe(3000);
     expect(summary.assetClassTotals['Gold']).toBe(508.25);
 
@@ -115,5 +131,9 @@ describe('Portfolio Valuation Service Tests', () => {
     expect(mfAlloc?.percentage).toBeGreaterThan(30);
     expect(etfAlloc?.percentage).toBeGreaterThan(10);
     expect(goldAlloc?.percentage).toBeLessThan(5);
+
+    // Unallotted IPO must not contaminate valuation or allocations
+    const ipoHolding = summary.holdingsValuation.find(h => h.assetName === 'Swastika Infra');
+    expect(ipoHolding).toBeUndefined();
   });
 });

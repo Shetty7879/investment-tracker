@@ -70,23 +70,23 @@ const parseLocalDate = (dateStr: string) => {
   return { year, monthIdx, day, sortKey, monthKey };
 };
 
-export const normalizeAssetClass = (category: string | undefined): string => {
-  if (!category) return 'Others';
-  const clean = category.trim().toLowerCase();
 
-  if (clean === 'stock' || clean === 'stocks' || clean === 'equity' || clean === 'shares') return 'Stocks';
-  if (clean === 'etf' || clean === 'etfs') return 'ETFs';
-  if (clean === 'mutual fund' || clean === 'mutual funds' || clean === 'mf') return 'Mutual Funds';
-  if (clean === 'fixed deposit' || clean === 'fixed deposits') return 'Fixed Deposits';
-  if (clean === 'gold' || clean === 'digital gold' || clean === 'sovereign gold bond' || clean === 'gold bond' || clean === 'sgb') return 'Gold';
-  if (clean === 'silver' || clean === 'digital silver' || clean === 'physical silver') return 'Silver';
-  if (clean === 'platinum' || clean === 'digital platinum') return 'Platinum';
-  if (clean === 'savings/cash' || clean === 'savings' || clean === 'cash') return 'Savings/Cash';
-  if (clean === 'ipo' || clean === 'ipos') return 'IPOs';
-  if (clean === 'crypto' || clean === 'cryptocurrency') return 'Crypto';
-  if (clean === 'bond' || clean === 'bonds') return 'Bonds';
-  return 'Others';
-};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export const Reports: React.FC = () => {
   const { formatCurrency, investments, transactions: allTransactions, marketPrices, dataTypeFilter, ownerFilter } = useApp();
@@ -470,9 +470,9 @@ export const Reports: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-slide-in pb-8">
+    <div className="space-y-6 animate-slide-in pb-8 w-full min-w-0 max-w-full overflow-x-hidden font-sans">
       {/* Title Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full min-w-0 max-w-full">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
             <TrendingUp className="h-5 w-5" />
@@ -486,7 +486,7 @@ export const Reports: React.FC = () => {
         </div>
 
         {/* Date Filter Controls */}
-        <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0d0f17] p-2 border border-slate-202 dark:border-slate-850 rounded-2xl shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0d0f17] p-2 border border-slate-202 dark:border-slate-850 rounded-2xl shadow-sm max-w-full min-w-0 overflow-x-auto">
           <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-550 px-2 flex items-center gap-1">
             <Filter className="h-3.5 w-3.5" /> Date Filter:
           </span>
@@ -535,9 +535,9 @@ export const Reports: React.FC = () => {
       )}
 
       {/* Overall Performance Widgets */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0 max-w-full">
         {/* Total Capital Invested */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full truncate">
           <div>
             <span className="block text-[10px] uppercase font-bold tracking-wider text-slate-400">TOTAL CAPITAL INVESTED</span>
             <span className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 block">
@@ -549,12 +549,12 @@ export const Reports: React.FC = () => {
           </p>
         </div>
         {/* Current Valuation */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full truncate">
           <div>
             <span className="block text-[10px] uppercase font-bold tracking-wider text-slate-400">CURRENT VALUATION</span>
             
             <span className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 block">
-              {formatCurrency(totalCurrent)}
+              {formatCurrency(portfolioValSummary.totalMarketValue)}
             </span>
           </div>
 
@@ -565,16 +565,18 @@ export const Reports: React.FC = () => {
       </div>
 
       {/* Main Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full min-w-0 max-w-full">
 
         {/* Donut asset class allocation */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-6 shadow-sm flex flex-col justify-between min-h-[380px]">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[380px] w-full min-w-0 max-w-full overflow-hidden">
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white m-0">Asset Class Allocation</h3>
             <p className="text-sm text-slate-400 dark:text-slate-550 mt-1 m-0">
               Allocation based on current holdings market value.
             </p>
           </div>
+
+
 
           <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-6 my-auto py-4">
             {/* Left side: Donut chart */}
@@ -629,7 +631,7 @@ export const Reports: React.FC = () => {
         </div>
 
         {/* Monthly investments history bar chart */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-6 shadow-sm flex flex-col justify-between min-h-[380px]">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[380px] w-full min-w-0 max-w-full overflow-hidden">
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white m-0">Monthly Savings Growth</h3>
             <p className="text-sm text-slate-400 dark:text-slate-550 mt-1 m-0">Investment buy transaction amounts compiled chronologically.</p>
@@ -671,7 +673,7 @@ export const Reports: React.FC = () => {
             </div>
 
             {/* Reconciliation Mode & Time Range Selectors */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 max-w-full overflow-x-auto no-scrollbar py-1">
               {/* Functional Reconciliation Mode Selector */}
               <div className="flex bg-slate-100 dark:bg-slate-900 p-1 rounded-xl">
                 {(['Auto', 'Transactions', 'Market Data', 'Snapshots'] as const).map(mode => (

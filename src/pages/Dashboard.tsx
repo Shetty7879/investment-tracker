@@ -168,19 +168,19 @@ export const Dashboard: React.FC = () => {
     <div className="space-y-6 animate-slide-in pb-8 font-sans font-medium text-xs text-slate-700 dark:text-slate-350">
 
       {/* Portfolio Overview Section Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white m-0">Portfolio Overview</h2>
-          <p className="font-sans text-sm text-slate-405 dark:text-slate-500 m-0 font-medium">
+          <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white m-0">Portfolio Overview</h2>
+          <p className="font-sans text-xs sm:text-sm text-slate-405 dark:text-slate-500 m-0 font-medium">
             Your investment and money overview.
           </p>
         </div>
 
         {/* Global Filter Switchers & Quick Actions */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
           <button
             onClick={() => setIsAssetModalOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-sans font-semibold text-sm shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap active:scale-95"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-sans font-semibold text-sm shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap active:scale-95 w-full sm:w-auto min-h-[44px]"
           >
             <Plus className="h-4 w-4" />
             <span>Add Investment</span>
@@ -189,21 +189,21 @@ export const Dashboard: React.FC = () => {
       </div>
 
       {/* Summary Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {/* Total Amount Invested */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-6 shadow-sm flex flex-col justify-between min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default animate-fade-in animate-duration-300">
-          <div className="w-full flex flex-col justify-between h-full gap-y-5">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default animate-fade-in animate-duration-300">
+          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[11px]">TOTAL AMOUNT INVESTED</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all flex-shrink-0">
+              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">TOTAL AMOUNT INVESTED</span>
+              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
                 <Briefcase className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
               </div>
             </div>
             <div>
-              <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-[#10b981] dark:text-[#36E6B4] [text-shadow:0_0_14px_rgba(54,230,180,0.25)] leading-none tracking-tight">
+              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#10b981] dark:text-[#36E6B4] [text-shadow:0_0_14px_rgba(54,230,180,0.25)] leading-none tracking-tight truncate">
                 {formatCurrency(totalInvestedAmount)}
               </div>
-              <div className="font-sans text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2">
+              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
                 Total capital deployed
               </div>
             </div>
@@ -211,19 +211,19 @@ export const Dashboard: React.FC = () => {
         </div>
 
         {/* Active Investments */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-6 shadow-sm flex flex-col justify-between min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default">
-          <div className="w-full flex flex-col justify-between h-full gap-y-5">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default">
+          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[11px]">📦 ACTIVE INVESTMENTS</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all flex-shrink-0">
+              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">📦 ACTIVE INVESTMENTS</span>
+              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
                 <ArrowUpRight className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
               </div>
             </div>
             <div>
-              <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-[#f59e0b] dark:text-[#FFC94A] [text-shadow:0_0_14px_rgba(255,201,74,0.25)] leading-none tracking-tight">
+              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#f59e0b] dark:text-[#FFC94A] [text-shadow:0_0_14px_rgba(255,201,74,0.25)] leading-none tracking-tight truncate">
                 {numberOfInvestments}
               </div>
-              <div className="font-sans text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2">
+              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
                 Investment records
               </div>
             </div>
@@ -231,19 +231,19 @@ export const Dashboard: React.FC = () => {
         </div>
 
         {/* Active Holdings */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-6 shadow-sm flex flex-col justify-between min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default">
-          <div className="w-full flex flex-col justify-between h-full gap-y-5">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default">
+          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[11px]">💼 ACTIVE HOLDINGS</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all flex-shrink-0">
+              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">💼 ACTIVE HOLDINGS</span>
+              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
                 <ArrowUpRight className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
               </div>
             </div>
             <div>
-              <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-[#0ea5e9] dark:text-[#5CC8FF] [text-shadow:0_0_14px_rgba(92,200,255,0.25)] leading-none tracking-tight">
+              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#0ea5e9] dark:text-[#5CC8FF] [text-shadow:0_0_14px_rgba(92,200,255,0.25)] leading-none tracking-tight truncate">
                 {activeHoldingsCount}
               </div>
-              <div className="font-sans text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2">
+              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
                 Unique assets in portfolio
               </div>
             </div>
@@ -251,19 +251,19 @@ export const Dashboard: React.FC = () => {
         </div>
 
         {/* Monthly Invested */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-6 shadow-sm flex flex-col justify-between min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default animate-fade-in animate-duration-300">
-          <div className="w-full flex flex-col justify-between h-full gap-y-5">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default animate-fade-in animate-duration-300">
+          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[11px]">📅 MONTHLY INVESTED</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all flex-shrink-0">
+              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">📅 MONTHLY INVESTED</span>
+              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
                 <Calendar className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
               </div>
             </div>
             <div>
-              <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-[#8b5cf6] dark:text-[#B77CFF] [text-shadow:0_0_14px_rgba(183,124,255,0.25)] leading-none tracking-tight">
+              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#8b5cf6] dark:text-[#B77CFF] [text-shadow:0_0_14px_rgba(183,124,255,0.25)] leading-none tracking-tight truncate">
                 {formatCurrency(monthlyInvestedAmount)}
               </div>
-              <div className="font-sans text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2">
+              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
                 Invested this month
               </div>
             </div>
@@ -336,12 +336,7 @@ export const Dashboard: React.FC = () => {
                         <td className="px-4 py-3.5 font-sans font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                           <div className="flex items-center gap-2.5">
                             <AssetLogo
-                              name={inv.assetName}
-                              symbol={inv.symbol}
-                              isin={inv.isin}
-                              exchange={inv.exchange}
-                              assetType={displayType}
-                              logoUrl={inv.logoUrl || inv.logo_url}
+                              asset={inv}
                               size="sm"
                             />
                             <div className="flex flex-col">
@@ -404,12 +399,7 @@ export const Dashboard: React.FC = () => {
                     <div className="flex justify-between items-start">
                       <div className="flex items-center gap-2.5">
                         <AssetLogo
-                          name={inv.assetName}
-                          symbol={inv.symbol}
-                          isin={inv.isin}
-                          exchange={inv.exchange}
-                          assetType={displayType}
-                          logoUrl={inv.logoUrl || inv.logo_url}
+                          asset={inv}
                           size="sm"
                         />
                         <div>
@@ -467,7 +457,7 @@ export const Dashboard: React.FC = () => {
         </div>
 
         {/* Dual grid for Receive and Give */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Section 1: Money to Receive */}
           <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
             <div>
@@ -528,7 +518,7 @@ export const Dashboard: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Total Received */}
           <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
             <div>

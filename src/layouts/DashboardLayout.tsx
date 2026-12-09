@@ -172,7 +172,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
         />
         {/* Drawer panel */}
         <aside
-          className={`absolute inset-y-0 left-0 w-64 bg-white dark:bg-[#0d0f17] flex flex-col border-r border-slate-200 dark:border-slate-850 h-full shadow-2xl transition-transform duration-300 ease-out transform ${
+          className={`absolute inset-y-0 left-0 w-[82vw] max-w-[300px] bg-white dark:bg-[#0d0f17] flex flex-col border-r border-slate-200 dark:border-slate-850 h-full shadow-2xl transition-transform duration-300 ease-out transform ${
             isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
@@ -190,32 +190,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
         <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
           {/* Header */}
           <header className="sticky top-0 z-40 bg-white/80 dark:bg-[#08090d]/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-855 px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between transition-colors">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 pr-2">
               <button
                 onClick={() => setIsMobileSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] hover:bg-slate-55 dark:hover:bg-slate-900 text-slate-600 dark:text-slate-405 cursor-pointer transition-all active:scale-95 flex items-center justify-center"
+                className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] hover:bg-slate-55 dark:hover:bg-slate-900 text-slate-600 dark:text-slate-405 cursor-pointer transition-all active:scale-95 flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
                 aria-label="Open Navigation"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white capitalize tracking-tight m-0">
+              <div className="min-w-0 flex-1">
+                <h1 className="text-base sm:text-xl md:text-2xl font-bold text-slate-950 dark:text-white capitalize tracking-tight m-0 truncate">
                   {pageHeaders[activeTab] || 'Investment Tracker'}
                 </h1>
-                <p className="text-xs sm:text-sm text-slate-400 dark:text-slate-550 mt-0.5">
+                <p className="text-[11px] sm:text-sm text-slate-400 dark:text-slate-550 mt-0.5 truncate">
                   {getTodayDateString()}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
               {/* Watermelon SwitchMode Theme Toggle */}
               <SwitchMode width={64} height={32} />
 
               {/* Profile Shortcut */}
               <button
                 onClick={openEditProfile}
-                className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 transition-all active:scale-95 shadow-sm cursor-pointer"
+                className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 transition-all active:scale-95 shadow-sm cursor-pointer flex items-center justify-center min-h-[44px] min-w-[44px]"
                 aria-label="Edit Profile"
                 title="Edit Profile"
               >
@@ -225,7 +225,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
           </header>
 
           {/* Main Dashboard Container */}
-          <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto animate-fade-in">
+          <main className="flex-1 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-7xl w-full mx-auto animate-fade-in min-w-0 overflow-x-hidden">
             {children}
           </main>
         </div>

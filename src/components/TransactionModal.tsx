@@ -186,7 +186,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 text-slate-900 dark:text-white font-semibold text-xs animate-scale-up relative z-[10000] max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl max-w-lg max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] w-full p-5 sm:p-6 shadow-2xl space-y-4 text-slate-900 dark:text-white font-semibold text-xs animate-scale-up relative z-[10000] overflow-y-auto">
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-150 dark:border-slate-855 pb-3.5">
           <div>

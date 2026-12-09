@@ -114,7 +114,7 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in">
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-2xl flex flex-col max-h-[95vh] animate-modal-enter">
+      <div className="relative w-full max-w-lg max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
         
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-855">
