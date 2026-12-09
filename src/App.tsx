@@ -20,6 +20,19 @@ import { PageTransition } from './components/PageTransition';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 
+type VerifyOtpResult = Awaited<ReturnType<typeof supabase.auth.verifyOtp>>;
+let recoveryTokenVerificationPromise: Promise<VerifyOtpResult> | null = null;
+
+function verifyRecoveryTokenOnce(tokenHash: string): Promise<VerifyOtpResult> {
+  if (!recoveryTokenVerificationPromise) {
+    recoveryTokenVerificationPromise = supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'recovery',
+    });
+  }
+  return recoveryTokenVerificationPromise;
+}
+
 function readStoredRecoveryFlag(): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -121,10 +134,7 @@ function App() {
           initialAuthUrlState.type === 'recovery'
         ) {
           const { data: verifyData, error: verifyErr } =
-            await supabase.auth.verifyOtp({
-              token_hash: initialAuthUrlState.tokenHash,
-              type: 'recovery',
-            });
+            await verifyRecoveryTokenOnce(initialAuthUrlState.tokenHash);
 
           if (!isMounted) return;
 
