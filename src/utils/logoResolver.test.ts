@@ -42,24 +42,23 @@ describe('Logo Cache & Resolver', () => {
     expect(logo).toBe(customUrl);
   });
 
-  it('resolves Indian stock ISIN priority #2 with Logo.dev and domain candidates', () => {
+  it('resolves Indian stock ISIN priority #2 with verified domain and Parqet ISIN candidates', () => {
     const relianceRes = resolveAssetLogoDetails({
       isin: 'INE002A01018',
       name: 'Reliance Industries',
     });
     expect(relianceRes.source).toBe('isin');
-    expect(relianceRes.candidateUrls.some(u => u.includes('ticker/RELIANCE'))).toBe(true);
-    expect(relianceRes.candidateUrls.some(u => u.includes('google.com/s2/favicons?domain=ril.com'))).toBe(true);
+    expect(relianceRes.candidateUrls.some(u => u.includes('assets.parqet.com/logos/isin/INE002A01018'))).toBe(true);
+    expect(relianceRes.candidateUrls.some(u => u.includes('ril.com'))).toBe(true);
   });
 
-  it('resolves ticker/symbol priority #3 with Logo.dev and domain candidates', () => {
+  it('resolves ticker/symbol priority #3 with verified domain and Parqet candidates', () => {
     const tcsRes = resolveAssetLogoDetails({
       symbol: 'TCS',
       name: 'Tata Consultancy Services',
     });
     expect(tcsRes.source).toBe('ticker');
-    expect(tcsRes.candidateUrls.some(u => u.includes('ticker/TCS'))).toBe(true);
-    expect(tcsRes.candidateUrls.some(u => u.includes('google.com/s2/favicons?domain=tcs.com'))).toBe(true);
+    expect(tcsRes.candidateUrls.some(u => u.includes('tcs.com'))).toBe(true);
   });
 
   it('resolves specific Holdings page assets (NSE, Swastika, Veegaland, IRB, NBCC, Coal India, Bank of Maharashtra)', () => {

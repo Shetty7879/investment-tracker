@@ -25,6 +25,8 @@ export type BrokerType =
   | 'Lemon'
   | 'Univest'
   | 'PhonePe'
+  | 'Google Pay'
+  | 'Paytm'
   | 'FamPay'
   | 'Groww'
   | 'Bank'
@@ -40,6 +42,8 @@ export interface Transaction {
   charges: number;
   date: string;
   notes?: string;
+  reference?: string;
+  provider?: string;
   isDemo: boolean;
   createdAt: string;
   // Split specific properties

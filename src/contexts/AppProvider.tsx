@@ -16,6 +16,7 @@ import {
   migrateLocalStorageToSupabase
 } from '../services/fridaytrackDataService';
 import { discoverDividendsForHoldings } from '../services/dividendService';
+import { resolveCompanyLogo, saveCompanyLogo } from '../services/companyLogoService';
 import type { ProfileData as UserProfile } from '../components/ui/edit-profile';
 import { AppContext } from './AppContext';
 import type { ToastData, OwnerFilterType, DataTypeFilterType } from './AppContext';
@@ -64,7 +65,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const closeEditProfile = () => setIsEditProfileOpen(false);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    return storage.get<'dark' | 'light'>('theme_pref', 'light');
+    return storage.get<'dark' | 'light'>('theme_pref', 'dark');
   });
 
   const [currency, setCurrencyState] = useState<'INR' | 'USD' | 'EUR'>(() => {
@@ -143,7 +144,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Hash-based Router State
   const [activeTab, setActiveTab] = useState<string>(() => {
     const hash = window.location.hash.replace('#/', '');
-    const validTabs = ['dashboard', 'investments', 'portfolio', 'monthly', 'goals', 'reports', 'settings', 'money-tracker', 'dividends'];
+    const validTabs = ['dashboard', 'investments', 'portfolio', 'monthly', 'goals', 'reports', 'settings', 'money-tracker'];
     return validTabs.includes(hash) ? hash : 'dashboard';
   });
 
@@ -373,9 +374,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const buyDate = inv.buyDate || inv.purchaseDate || new Date().toISOString().split('T')[0];
     const category = inv.category || inv.assetType || 'Stocks';
 
+    const existingLogoUrl = (inv.logoUrl || inv.logo_url || '').trim();
+    const effectiveProvider =
+      inv.broker === 'Other' && inv.customBroker ? inv.customBroker : inv.broker;
+    const logoResolution = resolveCompanyLogo({
+      name: inv.assetName,
+      symbol: inv.symbol,
+      isin: inv.isin,
+      exchange: inv.exchange,
+      assetType: category,
+      provider: effectiveProvider,
+      broker: inv.broker,
+      customBroker: inv.customBroker,
+      logoUrl: existingLogoUrl || undefined,
+    });
+    const resolvedLogoUrl = existingLogoUrl || logoResolution.url || undefined;
+    if (resolvedLogoUrl) {
+      saveCompanyLogo(
+        {
+          name: inv.assetName,
+          symbol: inv.symbol,
+          isin: inv.isin,
+          exchange: inv.exchange,
+          assetType: category,
+          provider: effectiveProvider,
+        },
+        resolvedLogoUrl
+      );
+    }
+
     const newInv: Investment = {
       ...inv,
       id: generateId(),
+      logoUrl: resolvedLogoUrl,
       category,
       assetType: category,
       buyDate,
@@ -390,16 +421,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updatedAt: new Date().toISOString()
     };
 
+    const txAmount =
+      typeof inv.investedAmount === 'number' && inv.investedAmount > 0
+        ? inv.investedAmount
+        : newInv.quantity * newInv.buyPrice;
+
     const firstTx: Transaction = {
       id: generateId(),
       investmentId: newInv.id,
       type: 'BUY',
       quantity: newInv.quantity,
       price: newInv.buyPrice,
-      amount: newInv.quantity * newInv.buyPrice,
+      amount: txAmount,
       charges: newInv.charges,
       date: buyDate,
       notes: 'Initial purchase',
+      reference: (inv as any).reference || undefined,
+      provider: effectiveProvider || undefined,
       isDemo: false,
       createdAt: new Date().toISOString()
     };
@@ -416,11 +454,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateInvestment = async (updated: Investment) => {
+    const category = updated.category || updated.assetType || 'Stocks';
     const nextInvs = investments.map(inv => {
       if (inv.id === updated.id) {
+        const preservedLogo =
+          (updated.logoUrl || updated.logo_url || '').trim() ||
+          (inv.logoUrl || inv.logo_url || '').trim() ||
+          resolveCompanyLogo({
+            name: updated.assetName,
+            symbol: updated.symbol,
+            isin: updated.isin,
+            exchange: updated.exchange,
+            assetType: category,
+            provider: updated.broker === 'Other' && updated.customBroker ? updated.customBroker : updated.broker,
+          }).url ||
+          undefined;
+
         return {
           ...inv,
           ...updated,
+          logoUrl: preservedLogo,
           updatedAt: new Date().toISOString()
         };
       }
@@ -428,7 +481,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const buyDate = updated.buyDate || updated.purchaseDate || new Date().toISOString().split('T')[0];
-    const category = updated.category || updated.assetType || 'Stocks';
     let amt = 0;
     if (category === 'Mutual Funds') {
       amt = updated.investedAmount ?? (updated.quantity * updated.buyPrice);

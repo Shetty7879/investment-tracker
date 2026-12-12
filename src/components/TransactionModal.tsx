@@ -28,6 +28,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [price, setPrice] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
   const [charges, setCharges] = useState<string>('0');
+  const [reference, setReference] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [validationError, setValidationError] = useState<string>('');
 
@@ -62,6 +63,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       recalculateAmount(initialQty, targetPrice);
 
       setCharges('0');
+      setReference('');
       setNotes('');
       setValidationError('');
     }
@@ -110,7 +112,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     if (newMode === 'SELL') {
       const currentQ = parseFloat(quantity);
       if (!isNaN(currentQ) && currentQ > availableQty && availableQty > 0) {
-        const resetQty = String(Math.max(1, availableQty));
+        const resetQty = String(availableQty);
         setQuantity(resetQty);
         recalculateAmount(resetQty, price);
         return;
@@ -128,7 +130,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     const parsedCharges = parseFloat(charges) || 0;
 
     if (isNaN(parsedQty) || parsedQty <= 0) {
-      setValidationError(`${quantityLabel} must be at least 1.`);
+      setValidationError(`${quantityLabel} must be greater than 0.`);
       return;
     }
 
@@ -166,15 +168,21 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       }
     }
 
+    const parsedAmount = parseFloat(amount);
+    const effectiveAmount =
+      !isNaN(parsedAmount) && parsedAmount > 0 ? parsedAmount : parsedQty * parsedPrice;
+
     const newTx: Transaction = {
       id: 'tx_' + Math.random().toString(36).substring(2, 11),
       investmentId: holding.primaryInvestment.id,
       type: mode,
       quantity: parsedQty,
       price: parsedPrice,
-      amount: parsedQty * parsedPrice,
+      amount: effectiveAmount,
       charges: Math.max(0, parsedCharges),
       date,
+      reference: reference.trim() || undefined,
+      provider: holding.broker,
       notes: notes || (mode === 'BUY' ? 'Buy purchase' : 'Sell redemption'),
       isDemo: !!holding.isDemo,
       createdAt: new Date().toISOString(),
@@ -190,15 +198,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-150 dark:border-slate-855 pb-3.5">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <AssetLogo
                 name={holding.assetName}
                 symbol={holding.symbol}
                 isin={holding.isin}
                 exchange={holding.exchange}
                 assetType={holding.displayType}
+                provider={holding.broker}
+                broker={holding.primaryInvestment?.broker}
+                customBroker={holding.primaryInvestment?.customBroker}
                 logoUrl={holding.logoUrl}
-                size="sm"
+                size="md"
               />
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white m-0">
                 {holding.assetName}
@@ -288,12 +299,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   type="button"
                   onClick={() => {
                     const current = parseFloat(quantity) || 1;
-                    if (current > 1) {
-                      const next = Math.max(1, current - 1);
+                    const step = isCommodity ? 0.5 : 1;
+                    const next = Math.max(isCommodity ? 0.1 : 1, Math.round((current - step) * 10000) / 10000);
+                    if (next < current) {
                       handleQuantityChange(String(next));
                     }
                   }}
-                  disabled={(parseFloat(quantity) || 1) <= 1}
+                  disabled={(parseFloat(quantity) || 0) <= (isCommodity ? 0.1 : 1)}
                   aria-label={`Decrease ${quantityLabel.toLowerCase()}`}
                   className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer shadow-xs"
                 >
@@ -303,10 +315,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <input
                   type="number"
                   step="any"
-                  min="1"
+                  min={isCommodity ? '0.0001' : '1'}
                   max={mode === 'SELL' ? availableQty : undefined}
                   required
-                  placeholder="1"
+                  placeholder={isCommodity ? '0.5' : '1'}
                   value={quantity}
                   onChange={(e) => handleQuantityChange(e.target.value)}
                   className="w-full min-w-[75px] text-center px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 text-sm font-extrabold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none transition-all"
@@ -316,11 +328,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   type="button"
                   onClick={() => {
                     const current = parseFloat(quantity) || 0;
+                    const step = isCommodity ? 0.5 : 1;
                     const max = mode === 'SELL' ? availableQty : 9999999;
                     if (current < max) {
-                      const next = current + 1;
-                      if (mode === 'SELL' && next > availableQty) return;
-                      handleQuantityChange(String(next));
+                      const next = Math.round((current + step) * 10000) / 10000;
+                      handleQuantityChange(String(mode === 'SELL' ? Math.min(next, availableQty) : next));
                     }
                   }}
                   disabled={
@@ -370,7 +382,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             {/* Charges */}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
@@ -386,6 +398,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               />
             </div>
 
+            {/* Transaction Reference */}
+            <div>
+              <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
+                Reference (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="UTR / Order ID"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent text-xs font-semibold outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17]"
+              />
+            </div>
+
             {/* Notes */}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
@@ -393,7 +419,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="Reference or note..."
+                placeholder="Purchase or sale note"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent text-xs font-semibold outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17]"

@@ -2,49 +2,72 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { usePortfolio } from '../hooks/usePortfolio';
 import type { Investment } from '../types';
-import { calculateTotalInvested, calculateMonthlyInvested, isDemoInvestment, isDemoTransaction } from '../services/portfolioCalculationService';
-import { getConsolidatedHoldings, isHoldingActive, isHoldingSold, getHoldingStatusBadgeInfo, formatQuantityWithUnit } from '../utils/consolidation';
+import {
+  getConsolidatedHoldings,
+  isHoldingActive,
+  isHoldingSold,
+  getHoldingStatusBadgeInfo,
+  formatQuantityWithUnit,
+} from '../utils/consolidation';
 import type { ConsolidatedHolding } from '../utils/consolidation';
-import { Wallet, History, PlusCircle, MinusCircle, Scissors, Edit2, Trash2, DollarSign, Building2, ArrowUpDown, Filter } from 'lucide-react';
+import {
+  Wallet,
+  History,
+  PlusCircle,
+  MinusCircle,
+  Scissors,
+  Edit2,
+  Trash2,
+  Building2,
+  ArrowUpDown,
+  Layers,
+  PieChart as PieChartIcon,
+  Plus,
+} from 'lucide-react';
 import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
 import { TransactionModal } from '../components/TransactionModal';
 import { InvestmentModal } from '../components/InvestmentModal';
 import { SplitModal } from '../components/SplitModal';
-import { DividendModal } from '../components/DividendModal';
 import { PlatformBadge } from '../components/PlatformBadge';
 import { AssetLogo } from '../components/AssetLogo';
 import { InlineDisclosureMenu } from '../components/ui/inline-disclosure-menu';
 import { ContinuousPagination } from '../components/ui/continuous-pagination';
-import { calculateHoldingDividends } from '../utils/calculations';
-
-
-
-import { getPortfolioValuation } from '../services/portfolioValuationService';
+import { PortfolioCategoryTabs } from '../components/PortfolioCategoryTabs';
+import { DigitalGoldSection } from '../components/DigitalGoldSection';
+import {
+  computeCategoryAllocation,
+  computeCategoryOverviewSummary,
+  computeDigitalGoldSummary,
+  getPortfolioCategoryCounts,
+  isUSStockHolding,
+  matchesPortfolioCategoryTab,
+  type PortfolioCategoryTab,
+} from '../utils/portfolioFilters';
 
 export const Portfolio: React.FC = () => {
-  const { formatCurrency, investments, transactions: allTransactions, marketPrices, dataTypeFilter, ownerFilter, deleteInvestment, deleteTransaction, showToast, dividends } = useApp();
+  const {
+    formatCurrency,
+    transactions: allTransactions,
+    marketPrices,
+    deleteInvestment,
+    deleteTransaction,
+    showToast,
+  } = useApp();
   const { holdings } = usePortfolio();
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+
+  const [selectedCategory, setSelectedCategory] = useState<PortfolioCategoryTab>('All');
 
   // Transactions State
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
   const [selectedHolding, setSelectedHolding] = useState<ConsolidatedHolding | null>(null);
   const [txModalMode, setTxModalMode] = useState<'BUY' | 'SELL'>('BUY');
 
-  // Dividend Modal state
-  const [isDivModalOpen, setIsDivModalOpen] = useState(false);
-  const [divModalInvestmentId, setDivModalInvestmentId] = useState<string | undefined>(undefined);
-
-  const handleRecordDividend = (holding: ConsolidatedHolding) => {
-    setDivModalInvestmentId(holding.primaryInvestment.id);
-    setIsDivModalOpen(true);
-  };
-
   // Filter & Sort States
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [assetTypeFilter, setAssetTypeFilter] = useState<string>('All');
   const [platformFilter, setPlatformFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'sold'>('all');
-  const [sortOption, setSortOption] = useState<string>('latest-investment');
+  const [sortOption, setSortOption] = useState<string>('highest-value');
 
   // Edit and Split modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -63,7 +86,7 @@ export const Portfolio: React.FC = () => {
   // Reset investment page to 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCategory, searchQuery, platformFilter, statusFilter, sortOption]);
+  }, [selectedCategory, assetTypeFilter, searchQuery, platformFilter, statusFilter, sortOption]);
 
   // Reset transaction page to 1 whenever selected holding changes
   useEffect(() => {
@@ -75,11 +98,20 @@ export const Portfolio: React.FC = () => {
     return getConsolidatedHoldings(holdings, allTransactions, marketPrices);
   }, [holdings, allTransactions, marketPrices]);
 
-  // Extract unique platforms
+  // Extract unique platforms & asset types
   const availablePlatforms = useMemo(() => {
     const set = new Set<string>();
-    consolidatedHoldings.forEach(h => {
+    consolidatedHoldings.forEach((h) => {
       if (h.broker) set.add(h.broker);
+    });
+    return Array.from(set).sort();
+  }, [consolidatedHoldings]);
+
+  const availableAssetTypes = useMemo(() => {
+    const set = new Set<string>();
+    consolidatedHoldings.forEach((h) => {
+      const label = isUSStockHolding(h) ? 'US Stock' : h.displayType;
+      if (label) set.add(label);
     });
     return Array.from(set).sort();
   }, [consolidatedHoldings]);
@@ -89,20 +121,16 @@ export const Portfolio: React.FC = () => {
     return consolidatedHoldings.filter(isHoldingActive);
   }, [consolidatedHoldings]);
 
-  // Available categories
-  const availableCategories = useMemo(() => {
-    return Array.from(new Set(consolidatedHoldings.map(h => h.category))).sort();
-  }, [consolidatedHoldings]);
-
-  const categoriesList = ['All', ...availableCategories];
-
-  // Filtered by search, platform, status, category
-  const filteredHoldings = useMemo(() => {
-    return consolidatedHoldings.filter(h => {
+  // Base filtered holdings (status, platform, asset type, search — prior to category tab filter)
+  const toolbarFilteredHoldings = useMemo(() => {
+    return consolidatedHoldings.filter((h) => {
       if (statusFilter === 'active' && !isHoldingActive(h)) return false;
       if (statusFilter === 'sold' && !isHoldingSold(h)) return false;
-      if (selectedCategory !== 'All' && h.category !== selectedCategory) return false;
       if (platformFilter !== 'All' && h.broker !== platformFilter) return false;
+      if (assetTypeFilter !== 'All') {
+        const label = isUSStockHolding(h) ? 'US Stock' : h.displayType;
+        if (label !== assetTypeFilter && h.category !== assetTypeFilter) return false;
+      }
 
       const query = searchQuery.trim().toLowerCase();
       if (query) {
@@ -113,21 +141,47 @@ export const Portfolio: React.FC = () => {
       }
       return true;
     });
-  }, [consolidatedHoldings, statusFilter, selectedCategory, platformFilter, searchQuery]);
+  }, [consolidatedHoldings, statusFilter, platformFilter, assetTypeFilter, searchQuery]);
 
-  // Sort holdings
+  // Counts per Category Tab
+  const categoryTabCounts = useMemo(() => {
+    return getPortfolioCategoryCounts(toolbarFilteredHoldings);
+  }, [toolbarFilteredHoldings]);
+
+  // Holdings matching selected category tab
+  const filteredHoldings = useMemo(() => {
+    return toolbarFilteredHoldings.filter((h) =>
+      matchesPortfolioCategoryTab(h, selectedCategory)
+    );
+  }, [toolbarFilteredHoldings, selectedCategory]);
+
+  // Sort holdings (asset name, quantity, invested amount, transaction date)
   const sortedHoldings = useMemo(() => {
     return [...filteredHoldings].sort((a, b) => {
       switch (sortOption) {
-        case 'highest-value': return (b.investedAmount ?? 0) - (a.investedAmount ?? 0);
-        case 'lowest-value': return (a.investedAmount ?? 0) - (b.investedAmount ?? 0);
-        case 'highest-quantity': return (b.currentQuantity ?? b.totalBuyQuantity ?? 0) - (a.currentQuantity ?? a.totalBuyQuantity ?? 0);
-        case 'lowest-quantity': return (a.currentQuantity ?? a.totalBuyQuantity ?? 0) - (b.currentQuantity ?? b.totalBuyQuantity ?? 0);
-        case 'alphabetical': return a.assetName.localeCompare(b.assetName);
-        case 'alphabetical-reverse': return b.assetName.localeCompare(a.assetName);
-        case 'oldest-investment': return new Date(a.startedDate || 0).getTime() - new Date(b.startedDate || 0).getTime();
+        case 'highest-value':
+          return (b.investedAmount ?? 0) - (a.investedAmount ?? 0);
+        case 'lowest-value':
+          return (a.investedAmount ?? 0) - (b.investedAmount ?? 0);
+        case 'highest-quantity':
+          return (
+            (b.currentQuantity ?? b.totalBuyQuantity ?? 0) -
+            (a.currentQuantity ?? a.totalBuyQuantity ?? 0)
+          );
+        case 'lowest-quantity':
+          return (
+            (a.currentQuantity ?? a.totalBuyQuantity ?? 0) -
+            (b.currentQuantity ?? b.totalBuyQuantity ?? 0)
+          );
+        case 'alphabetical':
+          return a.assetName.localeCompare(b.assetName);
+        case 'alphabetical-reverse':
+          return b.assetName.localeCompare(a.assetName);
+        case 'oldest-investment':
+          return new Date(a.startedDate || 0).getTime() - new Date(b.startedDate || 0).getTime();
         case 'latest-investment':
-        default: return new Date(b.startedDate || 0).getTime() - new Date(a.startedDate || 0).getTime();
+        default:
+          return new Date(b.startedDate || 0).getTime() - new Date(a.startedDate || 0).getTime();
       }
     });
   }, [filteredHoldings, sortOption]);
@@ -157,50 +211,34 @@ export const Portfolio: React.FC = () => {
   const txStartItem = totalTxItems === 0 ? 0 : (txCurrentPage - 1) * TX_ITEMS_PER_PAGE + 1;
   const txEndItem = Math.min(txCurrentPage * TX_ITEMS_PER_PAGE, totalTxItems);
 
-  // Calculate summary values using the AUTHORITATIVE engine
-  const filteredInvs = useMemo(() => {
-    return investments.filter(inv => {
-      const isDemo = isDemoInvestment(inv);
-      if (dataTypeFilter === 'Real' && isDemo) return false;
-      if (dataTypeFilter === 'Demo' && !isDemo) return false;
-      if (ownerFilter !== 'All' && inv.owner !== ownerFilter) return false;
-      return true;
+  // Shared Overview Summary (Total Amount Invested ONLY)
+  const overviewSummary = useMemo(() => {
+    return computeCategoryOverviewSummary({
+      activeHoldings: activeConsolidatedHoldings,
+      selectedCategory,
     });
-  }, [investments, dataTypeFilter, ownerFilter]);
+  }, [activeConsolidatedHoldings, selectedCategory]);
 
-  const filteredTxs = useMemo(() => {
-    return allTransactions.filter(tx => {
-      const isDemo = isDemoTransaction(tx, investments);
-      if (dataTypeFilter === 'Real' && isDemo) return false;
-      if (dataTypeFilter === 'Demo' && !isDemo) return false;
-      const parent = investments.find(inv => inv.id === tx.investmentId);
-      if (parent && ownerFilter !== 'All' && parent.owner !== ownerFilter) return false;
-      return true;
+  // Asset Allocation derived strictly from Amount Invested
+  const allocationData = useMemo(() => {
+    return computeCategoryAllocation({
+      activeHoldings: activeConsolidatedHoldings,
+      selectedCategory,
     });
-  }, [allTransactions, investments, dataTypeFilter, ownerFilter]);
+  }, [activeConsolidatedHoldings, selectedCategory]);
 
-  const totalInvested = calculateTotalInvested(filteredInvs, filteredTxs);
-  const holdingsCount = activeConsolidatedHoldings.length;
+  // Digital Gold dedicated metrics & active holdings
+  const digitalGoldActiveHoldings = useMemo(() => {
+    return activeConsolidatedHoldings.filter((h) =>
+      matchesPortfolioCategoryTab(h, 'Digital Gold')
+    );
+  }, [activeConsolidatedHoldings]);
 
-  const currentYear = new Date().getFullYear();
-  const currentMonthIdx = new Date().getMonth();
-  const monthlyInvestedAmount = calculateMonthlyInvested(filteredTxs, filteredInvs, currentYear, currentMonthIdx);
-
-  // Single Source of Truth Portfolio Valuation Summary
-  const portfolioValSummary = useMemo(() => {
-    return getPortfolioValuation(filteredInvs, filteredTxs, marketPrices, ownerFilter);
-  }, [filteredInvs, filteredTxs, marketPrices, ownerFilter]);
-
-  // Top category allocation derived directly from the canonical allocation dataset
-  const topAllocation = useMemo(() => {
-    const sorted = [...portfolioValSummary.allocations]
-      .filter(item => item.value > 0)
-      .sort((a, b) => b.value - a.value);
-    return sorted.length > 0 ? sorted[0] : null;
-  }, [portfolioValSummary.allocations]);
-
-  const topCategoryName = topAllocation ? topAllocation.name : 'N/A';
-  const topCategoryPercent = topAllocation ? topAllocation.percentage : 0;
+  const digitalGoldSummary = useMemo(() => {
+    return computeDigitalGoldSummary(
+      consolidatedHoldings.filter((h) => matchesPortfolioCategoryTab(h, 'Digital Gold'))
+    );
+  }, [consolidatedHoldings]);
 
   const handleOpenBuy = (holding: ConsolidatedHolding) => {
     setSelectedHolding(holding);
@@ -223,6 +261,11 @@ export const Portfolio: React.FC = () => {
     }
   };
 
+  const handleAddNew = () => {
+    setEditingInvestment(null);
+    setIsModalOpen(true);
+  };
+
   const handleEdit = (inv: Investment) => {
     setEditingInvestment(inv);
     setIsModalOpen(true);
@@ -234,269 +277,412 @@ export const Portfolio: React.FC = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this investment? This action cannot be undone.')) {
+    if (
+      window.confirm(
+        'Are you sure you want to delete this investment? This action cannot be undone.'
+      )
+    ) {
       deleteInvestment(id);
       showToast('Investment deleted successfully!', 'success');
     }
   };
 
   return (
-    <div className="space-y-6 animate-slide-in pb-8 font-sans">
-      {/* Title Header */}
+    <div className="space-y-6 animate-slide-in pb-10 font-sans">
+      {/* 1. Portfolio Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-500 flex items-center justify-center shrink-0">
             <Wallet className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white m-0 truncate">💼 Portfolio Summary</h2>
-            <p className="text-xs sm:text-sm text-slate-405 dark:text-slate-500 m-0 font-semibold truncate">Active investments and asset breakdown.</p>
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white m-0 truncate">
+              My Portfolio
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0 font-medium truncate">
+              Holdings, acquisition cost, and transaction history
+            </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleAddNew}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer whitespace-nowrap active:scale-95 w-full sm:w-auto min-h-[44px]"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Add Investment</span>
+        </button>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 hover:border-indigo-500/30 transition-all">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Invested</span>
-          <div className="text-xl sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 truncate">{formatCurrency(totalInvested)}</div>
-          <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0 truncate">Across all active investments</p>
+      {/* 2. Single Financial Summary Card: TOTAL AMOUNT INVESTED */}
+      <div
+        className={`bg-white dark:bg-[#0b0e14] rounded-2xl p-5 sm:p-6 shadow-sm flex items-center justify-between gap-4 transition-colors ${selectedCategory === 'Digital Gold'
+          ? 'border border-amber-500/35'
+          : 'border border-slate-200 dark:border-slate-800/90'
+          }`}
+      >
+        <div className="min-w-0">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+            Total Amount Invested
+          </span>
+          <div className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white tabular-nums mt-1.5 truncate">
+            {formatCurrency(overviewSummary.totalInvested)}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1.5 mb-0 truncate">
+            Across {overviewSummary.activeCount} active holding
+            {overviewSummary.activeCount !== 1 ? 's' : ''}
+            {selectedCategory !== 'All' ? ` (${selectedCategory})` : ''}
+          </p>
         </div>
-
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 hover:border-indigo-500/30 transition-all">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Holdings</span>
-          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">{holdingsCount}</div>
-          <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0 truncate">Consolidated assets</p>
-        </div>
-
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 hover:border-indigo-500/30 transition-all">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Invested This Month</span>
-          <div className="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 truncate">{formatCurrency(monthlyInvestedAmount)}</div>
-          <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0 truncate">Current calendar month</p>
-        </div>
-
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 hover:border-indigo-500/30 transition-all">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Top Allocation</span>
-          <div className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white truncate" title={topCategoryName}>{topCategoryName}</div>
-          <p className="text-[11px] sm:text-xs text-indigo-500 font-bold m-0 truncate">{topCategoryPercent.toFixed(1)}% of total portfolio</p>
+        <div
+          className={`p-3 rounded-xl border shrink-0 ${selectedCategory === 'Digital Gold'
+            ? 'bg-amber-500/10 border-amber-500/25 text-amber-500'
+            : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+            }`}
+        >
+          <Layers className="w-5 h-5" />
         </div>
       </div>
 
-      {activeConsolidatedHoldings.length === 0 ? (
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-8 sm:p-12 text-center shadow-sm">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">No active portfolio holdings</h3>
-          <p className="text-xs text-slate-400 font-semibold">Active investment holdings will appear here.</p>
+      {/* 3. Shared Category Navigation */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <PortfolioCategoryTabs
+          value={selectedCategory}
+          onChange={setSelectedCategory}
+          counts={categoryTabCounts}
+        />
+      </div>
+
+      {/* Dedicated Digital Gold Section when Digital Gold Category Selected */}
+      {selectedCategory === 'Digital Gold' && (
+        <DigitalGoldSection
+          summary={digitalGoldSummary}
+          holdings={digitalGoldActiveHoldings}
+          formatCurrency={formatCurrency}
+          onBuyGold={handleOpenBuy}
+          onSellGold={handleOpenSell}
+          onViewTransactions={handleOpenTransactions}
+        />
+      )}
+
+      {/* Asset Allocation Bar (Strictly by Amount Invested) */}
+      {allocationData.slices.length > 0 && (
+        <div className="bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <PieChartIcon className="w-4 h-4 text-emerald-500 shrink-0" />
+              <h3 className="font-display text-sm font-semibold tracking-tight text-slate-900 dark:text-white m-0">
+                Asset Allocation
+              </h3>
+            </div>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {selectedCategory === 'Digital Gold' || selectedCategory === 'Digital Silver'
+                ? 'Share by Provider (Amount Invested)'
+                : 'Share by Amount Invested'}
+            </span>
+          </div>
+
+          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-900 overflow-hidden flex gap-0.5">
+            {allocationData.slices.map((slice) => (
+              <div
+                key={slice.name}
+                title={`${slice.name}: ${slice.sharePercent.toFixed(1)}%`}
+                style={{
+                  width: `${Math.max(slice.sharePercent, 1)}%`,
+                  backgroundColor: slice.color,
+                }}
+                className="h-full transition-all duration-500 first:rounded-l-full last:rounded-r-full"
+              />
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {allocationData.slices.map((slice) => (
+              <div
+                key={slice.name}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50/80 dark:bg-[#10141e] border border-slate-200/70 dark:border-slate-800/80 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: slice.color }}
+                  />
+                  <div className="min-w-0">
+                    <span className="block font-bold text-slate-900 dark:text-white truncate">
+                      {slice.name}
+                    </span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                      {slice.holdingCount} holding{slice.holdingCount !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="block font-bold text-slate-900 dark:text-white tabular-nums">
+                    {formatCurrency(slice.investedAmount)}
+                  </span>
+                  <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                    {slice.sharePercent.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {consolidatedHoldings.length === 0 ? (
+        <div className="bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 rounded-2xl p-8 sm:p-12 text-center shadow-sm space-y-3">
+          <h3 className="text-base font-bold text-slate-900 dark:text-white m-0">
+            No investments in your portfolio yet
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium max-w-sm mx-auto">
+            Add your first investment to track invested capital and holding history.
+          </p>
+          <button
+            type="button"
+            onClick={handleAddNew}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-all cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Investment</span>
+          </button>
         </div>
       ) : (
         <>
-          {/* Search & Sorter Toolbar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-[#0d0f17] p-3.5 sm:p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm">
+          {/* 5. Search & Sorting Toolbar */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white dark:bg-[#0b0e14] p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800/90 rounded-2xl shadow-sm">
             {/* Search Input */}
-            <div className="relative w-full md:w-80 font-semibold">
+            <div className="relative w-full xl:w-72 font-semibold">
               <input
                 type="text"
-                placeholder="Search by asset name, symbol, or platform..."
+                placeholder="Search by asset name, symbol, or broker..."
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl bg-transparent text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] placeholder-slate-400 dark:placeholder-slate-550 min-h-[40px]"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl bg-transparent text-xs font-semibold outline-none focus:border-emerald-500/70 text-slate-950 dark:text-white dark:bg-[#10141e] placeholder-slate-400 dark:placeholder-slate-500 min-h-[40px]"
               />
-              <span className="absolute left-3 top-2.5 text-slate-400 dark:text-slate-555 text-xs">🔍</span>
+              <span className="absolute left-3 top-2.5 text-slate-400 dark:text-slate-500 text-xs">
+                🔍
+              </span>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
-              {/* Platform Filter Dropdown */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto">
+              {/* Asset Type Filter */}
               <div className="flex items-center gap-2 font-semibold w-full sm:w-auto">
-                <span className="text-[10px] uppercase font-bold text-slate-405 dark:text-slate-555 flex items-center gap-1 shrink-0">
-                  <Building2 className="h-3 w-3" /> Platform
+                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 shrink-0">
+                  Type
                 </span>
                 <select
-                  value={platformFilter}
-                  onChange={e => setPlatformFilter(e.target.value)}
-                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[40px]"
+                  value={assetTypeFilter}
+                  onChange={(e) => setAssetTypeFilter(e.target.value)}
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#10141e] py-2 px-3 text-xs font-semibold outline-none focus:border-emerald-500/70 text-slate-950 dark:text-white min-h-[40px]"
                 >
-                  <option value="All">All Platforms</option>
-                  {availablePlatforms.map(p => (
-                    <option key={p} value={p}>{p}</option>
+                  <option value="All">All Types</option>
+                  {availableAssetTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
                   ))}
                 </select>
               </div>
 
-              {/* Status Filter (Strict order: All -> Active -> Sold) */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl w-full sm:w-auto justify-between">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
-                    statusFilter === 'all'
-                      ? 'bg-indigo-650 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+              {/* Platform Filter */}
+              <div className="flex items-center gap-2 font-semibold w-full sm:w-auto">
+                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 shrink-0">
+                  <Building2 className="h-3 w-3" /> Platform
+                </span>
+                <select
+                  value={platformFilter}
+                  onChange={(e) => setPlatformFilter(e.target.value)}
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#10141e] py-2 px-3 text-xs font-semibold outline-none focus:border-emerald-500/70 text-slate-950 dark:text-white min-h-[40px]"
                 >
-                  All
-                </button>
-                <button
-                  onClick={() => setStatusFilter('active')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
-                    statusFilter === 'active'
-                      ? 'bg-indigo-650 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Active
-                </button>
-                <button
-                  onClick={() => setStatusFilter('sold')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
-                    statusFilter === 'sold'
-                      ? 'bg-indigo-650 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Sold
-                </button>
+                  <option value="All">All Platforms</option>
+                  {availablePlatforms.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Status Filter */}
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800 p-1 rounded-xl w-full sm:w-auto justify-between">
+                {(['all', 'active', 'sold'] as const).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setStatusFilter(status)}
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[34px] capitalize border ${statusFilter === status
+                      ? 'bg-emerald-500/15 dark:bg-[#0e1f17] text-slate-950 dark:text-white border-emerald-500/75 dark:border-emerald-400/65 shadow-sm'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                  >
+                    {status === 'all' ? 'All' : status === 'active' ? 'Active' : 'Sold'}
+                  </button>
+                ))}
               </div>
 
               {/* Sorter */}
               <div className="flex items-center gap-2 font-semibold w-full sm:w-auto">
-                <span className="text-[10px] uppercase font-bold text-slate-405 dark:text-slate-555 flex items-center gap-1 shrink-0">
+                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 shrink-0">
                   <ArrowUpDown className="h-3 w-3" /> Sort
                 </span>
                 <select
                   value={sortOption}
-                  onChange={e => setSortOption(e.target.value)}
-                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[40px]"
+                  onChange={(e) => setSortOption(e.target.value)}
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#10141e] py-2 px-3 text-xs font-semibold outline-none focus:border-emerald-500/70 text-slate-950 dark:text-white min-h-[40px]"
                 >
-                  <option value="latest-investment">Latest Transaction</option>
-                  <option value="oldest-investment">Oldest Transaction</option>
                   <option value="highest-value">Highest Invested</option>
                   <option value="lowest-value">Lowest Invested</option>
                   <option value="highest-quantity">Highest Quantity</option>
                   <option value="lowest-quantity">Lowest Quantity</option>
                   <option value="alphabetical">Asset Name A-Z</option>
                   <option value="alphabetical-reverse">Asset Name Z-A</option>
+                  <option value="latest-investment">Latest Transaction</option>
+                  <option value="oldest-investment">Oldest Transaction</option>
                 </select>
               </div>
             </div>
           </div>
 
-          {/* Category Tabs (Horizontally Scrollable Container) */}
-          <div className="bg-white dark:bg-[#0d0f17] p-3 sm:p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm flex items-center gap-2 min-w-0 max-w-full overflow-hidden">
-            <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-555 shrink-0 flex items-center gap-1">
-              <Filter className="h-3 w-3" /> Categories
-            </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth min-w-0 flex-1 py-0.5">
-              {categoriesList.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 min-h-[32px] ${
-                    selectedCategory === cat
-                      ? 'bg-indigo-650 border-indigo-650 text-white shadow-sm'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Holdings Section */}
-          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm p-4 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-855 pb-3 flex-wrap gap-2">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white m-0">Investment Holdings</h3>
-              <span className="text-xs font-bold text-slate-400">
+          {/* 6. Holdings Table / Mobile Cards */}
+          <div className="bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 rounded-2xl shadow-sm p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
+              <h3 className="font-display text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
+                Holdings
+              </h3>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 {filteredHoldings.length} holding{filteredHoldings.length !== 1 ? 's' : ''}
               </span>
             </div>
 
             {filteredHoldings.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 font-semibold text-xs">
-                No holdings found for category: {selectedCategory}
+              <div className="py-10 text-center text-slate-500 dark:text-slate-400 font-semibold text-xs">
+                No holdings match {selectedCategory === 'All' ? 'your active filters' : `category "${selectedCategory}"`}.
               </div>
             ) : (
               <>
-                {/* Desktop & Tablet Holdings Table (>= 640px) */}
-                <div className="hidden sm:block border border-slate-200 dark:border-slate-855 rounded-xl overflow-hidden">
+                {/* Desktop & Tablet Holdings Table (5 Core Columns + Actions) */}
+                <div className="hidden sm:block border border-slate-200 dark:border-slate-800/90 rounded-xl overflow-hidden">
                   <div className="overflow-x-auto w-full">
-                    <table className="w-full text-left border-collapse text-xs font-semibold">
-                      <colgroup>
-                        <col style={{ width: '220px' }} />
-                        <col style={{ width: '130px' }} />
-                        <col style={{ width: '120px' }} />
-                        <col style={{ width: '140px' }} />
-                        <col style={{ width: '150px' }} />
-                        <col style={{ width: '150px' }} />
-                        <col style={{ width: '100px' }} />
-                        <col style={{ width: '90px' }} />
-                      </colgroup>
-                      <thead className="bg-slate-50/50 dark:bg-slate-900/40 text-slate-405 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider border-b border-slate-150 dark:border-slate-855">
+                    <table className="w-full text-left border-collapse text-xs font-table font-medium">
+                      <thead className="bg-slate-50/70 dark:bg-[#10141e] text-slate-500 dark:text-slate-400 text-[10px] font-semibold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800/80">
                         <tr>
-                          <th className="px-4 py-3.5">Asset</th>
-                          <th className="px-3 py-3.5">Category</th>
-                          <th className="px-3 py-3.5">Type</th>
-                          <th className="px-3 py-3.5">App / Platform</th>
-                          <th className="px-4 py-3.5 text-right">Invested Amount</th>
-                          <th className="px-4 py-3.5 text-right">Quantity / Units</th>
-                          <th className="px-3 py-3.5 text-center">Age</th>
+                          <th className="px-4 py-3.5">Asset Name</th>
+                          <th className="px-3 py-3.5">Symbol</th>
+                          <th className="px-3 py-3.5 text-right">Quantity</th>
+                          <th className="px-4 py-3.5 text-right">Avg Purchase Price</th>
+                          <th className="px-4 py-3.5 text-right">Amount Invested</th>
                           <th className="px-4 py-3.5 text-center">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-150 dark:divide-slate-850 font-medium">
-                        {paginatedHoldings.map(holding => {
+                      <tbody className="divide-y divide-slate-150 dark:divide-slate-800/70 font-medium">
+                        {paginatedHoldings.map((holding) => {
                           const isActive = isHoldingActive(holding);
+                          const isUS = isUSStockHolding(holding);
                           const badgeInfo = getHoldingStatusBadgeInfo(holding);
-                          const menuItems = isActive ? [
-                            { icon: <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />, label: "Buy", onClick: () => handleOpenBuy(holding) },
-                            { icon: <MinusCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />, label: "Sell", onClick: () => handleOpenSell(holding) },
-                            { icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />, label: "View Transactions", onClick: () => handleOpenTransactions(holding) },
-                            { icon: <DollarSign className="h-4 w-4 text-emerald-500" />, label: "Record Dividend", onClick: () => handleRecordDividend(holding) },
-                            { icon: <Scissors className="h-4 w-4 text-amber-600 dark:text-amber-400" />, label: "Split", onClick: () => handleSplit(holding.primaryInvestment) },
-                            { icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />, label: "Edit", onClick: () => handleEdit(holding.primaryInvestment) }
-                          ] : [
-                            { icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />, label: "View Sale Details", onClick: () => handleOpenTransactions(holding) },
-                            { icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />, label: "Edit", onClick: () => handleEdit(holding.primaryInvestment) }
-                          ];
+
+                          const menuItems = isActive
+                            ? [
+                              {
+                                icon: <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />,
+                                label: 'Buy',
+                                onClick: () => handleOpenBuy(holding),
+                              },
+                              {
+                                icon: <MinusCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />,
+                                label: 'Sell',
+                                onClick: () => handleOpenSell(holding),
+                              },
+                              {
+                                icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />,
+                                label: 'View Transactions',
+                                onClick: () => handleOpenTransactions(holding),
+                              },
+                              {
+                                icon: <Scissors className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+                                label: 'Split',
+                                onClick: () => handleSplit(holding.primaryInvestment),
+                              },
+                              {
+                                icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />,
+                                label: 'Edit',
+                                onClick: () => handleEdit(holding.primaryInvestment),
+                              },
+                            ]
+                            : [
+                              {
+                                icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />,
+                                label: 'View Sale Details',
+                                onClick: () => handleOpenTransactions(holding),
+                              },
+                              {
+                                icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />,
+                                label: 'Edit',
+                                onClick: () => handleEdit(holding.primaryInvestment),
+                              },
+                            ];
+
                           return (
-                            <tr key={holding.holdingKey} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/15 transition-colors">
-                              <td className="px-4 py-3 font-bold text-slate-900 dark:text-white max-w-[220px] truncate" title={holding.assetName}>
-                                <div className="flex items-center gap-2.5">
-                                  <AssetLogo
-                                    asset={holding}
-                                    size="sm"
-                                  />
+                            <tr
+                              key={holding.holdingKey}
+                              className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-colors"
+                            >
+                              {/* 1. Asset Name */}
+                              <td
+                                className="px-4 py-3 font-display font-semibold text-slate-900 dark:text-white max-w-[240px]"
+                                title={holding.assetName}
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <AssetLogo asset={holding} size="md" />
                                   <div className="flex flex-col min-w-0">
-                                    <div className="flex items-center gap-1.5 truncate">
+                                    <div className="flex items-center gap-1.5 min-w-0">
                                       <span className="truncate">{holding.assetName}</span>
                                       {badgeInfo.isStatusVisible && (
-                                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${badgeInfo.colorClass}`}>
+                                        <span
+                                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${badgeInfo.colorClass}`}
+                                        >
                                           {badgeInfo.label.toUpperCase()}
                                         </span>
                                       )}
                                     </div>
-                                    {holding.symbol && (
-                                      <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono font-normal">
-                                        {holding.symbol}
+                                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}
+                                      >
+                                        {isUS ? 'US Stock' : holding.displayType}
                                       </span>
-                                    )}
+                                      <PlatformBadge name={holding.broker} />
+                                    </div>
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-3 py-3 text-slate-600 dark:text-slate-400">{holding.category}</td>
-                              <td className="px-3 py-3">
-                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}>
-                                  {holding.displayType}
-                                </span>
+
+                              {/* 2. Symbol */}
+                              <td className="px-3 py-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {holding.symbol || '—'}
                               </td>
-                              <td className="px-3 py-3">
-                                <PlatformBadge name={holding.broker} />
+
+                              {/* 3. Quantity */}
+                              <td className="px-3 py-3 text-right font-bold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                                {formatQuantityWithUnit(
+                                  holding.currentQuantity,
+                                  holding.category,
+                                  holding.primaryInvestment?.weightUnit
+                                )}
                               </td>
-                              <td className="px-4 py-3 text-right font-extrabold text-indigo-600 dark:text-indigo-400">
+
+                              {/* 4. Average Purchase Price */}
+                              <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                                {formatCurrency(holding.averageBuyPrice || 0)}
+                              </td>
+
+                              {/* 5. Amount Invested */}
+                              <td className="px-4 py-3 text-right font-display font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                                 {formatCurrency(holding.investedAmount)}
                               </td>
-                              <td className="px-4 py-3 text-right font-bold text-slate-850 dark:text-slate-200">
-                                {formatQuantityWithUnit(holding.currentQuantity, holding.category, holding.primaryInvestment?.weightUnit)}
-                              </td>
-                              <td className="px-3 py-3 text-center font-semibold text-slate-600 dark:text-slate-400">{holding.age}</td>
+
+                              {/* Actions */}
                               <td className="px-4 py-3 text-center">
                                 <InlineDisclosureMenu
                                   title="Investment Actions"
@@ -516,20 +702,51 @@ export const Portfolio: React.FC = () => {
 
                 {/* Mobile Cards View (< 640px) */}
                 <div className="grid grid-cols-1 gap-3.5 sm:hidden">
-                  {paginatedHoldings.map(holding => {
+                  {paginatedHoldings.map((holding) => {
                     const isActive = isHoldingActive(holding);
+                    const isUS = isUSStockHolding(holding);
                     const badgeInfo = getHoldingStatusBadgeInfo(holding);
-                    const menuItems = isActive ? [
-                      { icon: <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />, label: "Buy", onClick: () => handleOpenBuy(holding) },
-                      { icon: <MinusCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />, label: "Sell", onClick: () => handleOpenSell(holding) },
-                      { icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />, label: "View Transactions", onClick: () => handleOpenTransactions(holding) },
-                      { icon: <DollarSign className="h-4 w-4 text-emerald-500" />, label: "Record Dividend", onClick: () => handleRecordDividend(holding) },
-                      { icon: <Scissors className="h-4 w-4 text-amber-600 dark:text-amber-400" />, label: "Split", onClick: () => handleSplit(holding.primaryInvestment) },
-                      { icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />, label: "Edit", onClick: () => handleEdit(holding.primaryInvestment) }
-                    ] : [
-                      { icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />, label: "View Sale Details", onClick: () => handleOpenTransactions(holding) },
-                      { icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />, label: "Edit", onClick: () => handleEdit(holding.primaryInvestment) }
-                    ];
+
+                    const menuItems = isActive
+                      ? [
+                        {
+                          icon: <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />,
+                          label: 'Buy',
+                          onClick: () => handleOpenBuy(holding),
+                        },
+                        {
+                          icon: <MinusCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />,
+                          label: 'Sell',
+                          onClick: () => handleOpenSell(holding),
+                        },
+                        {
+                          icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />,
+                          label: 'View Transactions',
+                          onClick: () => handleOpenTransactions(holding),
+                        },
+                        {
+                          icon: <Scissors className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+                          label: 'Split',
+                          onClick: () => handleSplit(holding.primaryInvestment),
+                        },
+                        {
+                          icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />,
+                          label: 'Edit',
+                          onClick: () => handleEdit(holding.primaryInvestment),
+                        },
+                      ]
+                      : [
+                        {
+                          icon: <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />,
+                          label: 'View Sale Details',
+                          onClick: () => handleOpenTransactions(holding),
+                        },
+                        {
+                          icon: <Edit2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />,
+                          label: 'Edit',
+                          onClick: () => handleEdit(holding.primaryInvestment),
+                        },
+                      ];
 
                     const quantityStr = formatQuantityWithUnit(
                       holding.currentQuantity ?? holding.totalBuyQuantity,
@@ -540,28 +757,35 @@ export const Portfolio: React.FC = () => {
                     return (
                       <div
                         key={holding.holdingKey}
-                        className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 space-y-3 shadow-sm hover:border-indigo-500/30 transition-all"
+                        className="bg-slate-50/70 dark:bg-[#10141e] border border-slate-200 dark:border-slate-800/90 rounded-2xl p-4 space-y-3 shadow-sm"
                       >
-                        {/* Card Header: Asset Logo, Name, Type, and Action Menu */}
+                        {/* Card Header */}
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="shrink-0 h-10 w-10 flex items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-1">
-                              <AssetLogo
-                                asset={holding}
-                                size="md"
-                              />
-                            </div>
+                            <AssetLogo asset={holding} size="md" />
                             <div className="min-w-0 flex-1">
-                              <h4 className="font-bold text-slate-900 dark:text-white text-sm m-0 truncate" title={holding.assetName}>
+                              <h4
+                                className="font-display font-semibold text-slate-900 dark:text-white text-sm m-0 truncate"
+                                title={holding.assetName}
+                              >
                                 {holding.assetName}
                               </h4>
                               <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}>
-                                  {holding.displayType}
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}
+                                >
+                                  {isUS ? 'US Stock' : holding.displayType}
                                 </span>
                                 {holding.symbol && (
                                   <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono font-normal truncate">
                                     {holding.symbol}
+                                  </span>
+                                )}
+                                {badgeInfo.isStatusVisible && (
+                                  <span
+                                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${badgeInfo.colorClass}`}
+                                  >
+                                    {badgeInfo.label.toUpperCase()}
                                   </span>
                                 )}
                               </div>
@@ -579,59 +803,55 @@ export const Portfolio: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Key-Value Details Grid */}
-                        <div className="grid grid-cols-2 gap-y-2.5 gap-x-4 border-t border-slate-100 dark:border-slate-850 pt-3 text-xs font-semibold">
+                        {/* Key-Value Details Grid (Invested Amount Focus Only) */}
+                        <div className="grid grid-cols-2 gap-y-2.5 gap-x-4 border-t border-slate-200/70 dark:border-slate-800/80 pt-3 text-xs font-semibold">
                           <div>
-                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Category</span>
-                            <span className="text-slate-700 dark:text-slate-300 font-semibold mt-0.5 block truncate">{holding.category}</span>
+                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">
+                              Amount Invested
+                            </span>
+                            <span className="font-extrabold text-slate-900 dark:text-white mt-0.5 block tabular-nums">
+                              {formatCurrency(holding.investedAmount)}
+                            </span>
                           </div>
 
                           <div>
-                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Platform</span>
+                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">
+                              Quantity
+                            </span>
+                            <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block tabular-nums">
+                              {quantityStr}
+                            </span>
+                          </div>
+
+                          <div>
+                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">
+                              Avg Purchase Price
+                            </span>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block tabular-nums">
+                              {formatCurrency(holding.averageBuyPrice || 0)}
+                            </span>
+                          </div>
+
+                          <div>
+                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">
+                              Platform
+                            </span>
                             <div className="mt-0.5">
                               <PlatformBadge name={holding.broker} />
-                            </div>
-                          </div>
-
-                          <div>
-                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Invested</span>
-                            <span className="font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5 block">{formatCurrency(holding.investedAmount)}</span>
-                          </div>
-
-                          <div>
-                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Quantity</span>
-                            <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">{quantityStr}</span>
-                          </div>
-
-                          <div>
-                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Age</span>
-                            <span className="font-medium text-slate-600 dark:text-slate-400 mt-0.5 block">{holding.age}</span>
-                          </div>
-
-                          <div>
-                            <span className="block text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-bold">Status</span>
-                            <div className="mt-0.5">
-                              {badgeInfo.isStatusVisible ? (
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-block ${badgeInfo.colorClass}`}>
-                                  {badgeInfo.label.toUpperCase()}
-                                </span>
-                              ) : (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-500 inline-block">
-                                  ACTIVE
-                                </span>
-                              )}
                             </div>
                           </div>
                         </div>
 
                         {/* Quick Actions Footer */}
-                        <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-855 pt-2.5">
+                        <div className="flex items-center justify-between border-t border-slate-200/70 dark:border-slate-800/80 pt-2.5">
                           <button
                             onClick={() => handleOpenTransactions(holding)}
-                            className="text-xs text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1.5 hover:underline cursor-pointer min-h-[36px]"
+                            className="text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5 hover:underline cursor-pointer min-h-[36px]"
                           >
                             <History className="h-3.5 w-3.5" />
-                            <span>{holding.txCount} Transaction{holding.txCount !== 1 ? 's' : ''}</span>
+                            <span>
+                              {holding.txCount} Transaction{holding.txCount !== 1 ? 's' : ''}
+                            </span>
                           </button>
 
                           {isActive && (
@@ -656,11 +876,18 @@ export const Portfolio: React.FC = () => {
                   })}
                 </div>
 
-                {/* Pagination Controls BELOW Table & Cards */}
+                {/* Pagination Controls */}
                 {totalItems > 0 && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-[#0d0f17] p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 dark:bg-[#10141e] p-4 border border-slate-200 dark:border-slate-800/90 rounded-2xl">
                     <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      Showing <strong className="text-slate-900 dark:text-white font-extrabold">{startItem}–{endItem}</strong> of <strong className="text-slate-900 dark:text-white font-extrabold">{totalItems}</strong>
+                      Showing{' '}
+                      <strong className="text-slate-900 dark:text-white font-extrabold">
+                        {startItem}–{endItem}
+                      </strong>{' '}
+                      of{' '}
+                      <strong className="text-slate-900 dark:text-white font-extrabold">
+                        {totalItems}
+                      </strong>
                     </div>
 
                     {totalPages > 1 && (
@@ -676,53 +903,37 @@ export const Portfolio: React.FC = () => {
             )}
           </div>
 
-          {/* Transaction Activity Log Section at the VERY END of Portfolio page */}
-          <div id="transactions-section" className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm p-4 sm:p-6 space-y-4">
+          {/* Transaction Activity Log Section */}
+          <div
+            id="transactions-section"
+            className="bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 rounded-2xl shadow-sm p-4 sm:p-6 space-y-4"
+          >
             {!selectedHolding ? (
               <div className="py-5 px-4 text-center text-slate-400 dark:text-slate-500 font-semibold text-xs">
-                <p className="font-bold text-slate-700 dark:text-slate-300 text-sm mb-1">No investment selected</p>
-                <p className="m-0 text-slate-400 dark:text-slate-500">Select an investment to view its transaction history.</p>
+                <p className="font-bold text-slate-700 dark:text-slate-300 text-sm mb-1">
+                  No investment selected
+                </p>
+                <p className="m-0 text-slate-400 dark:text-slate-500">
+                  Select an investment from the actions menu to inspect its transaction history.
+                </p>
               </div>
             ) : (
               <>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-150 dark:border-slate-855 pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-150 dark:border-slate-800/80 pb-4">
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white m-0 flex items-center gap-2 flex-wrap">
-                      <AssetLogo
-                        asset={selectedHolding}
-                        size="sm"
-                      />
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white m-0 flex items-center gap-2.5 flex-wrap">
+                      <AssetLogo asset={selectedHolding} size="md" />
                       <span>Transaction Activity Log</span>
-                      <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                      <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
                         — {selectedHolding.assetName}
                       </span>
                     </h3>
                     <p className="text-xs text-slate-400 dark:text-slate-500 m-0 mt-1 font-semibold">
                       {`${selectedHolding.displayType} · ${selectedHolding.broker} (${selectedHolding.txCount} transaction${selectedHolding.txCount !== 1 ? 's' : ''})`}
                     </p>
-                    {(() => {
-                      const divInfo = calculateHoldingDividends(dividends, selectedHolding.primaryInvestment.id, selectedHolding.symbol);
-                      if (divInfo.count > 0) {
-                        return (
-                          <div className="mt-1.5 inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold">
-                            <DollarSign className="w-3.5 h-3.5" />
-                            <span>Dividends Received: {formatCurrency(divInfo.totalNet)} ({divInfo.count} payout{divInfo.count !== 1 ? 's' : ''})</span>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => handleRecordDividend(selectedHolding)}
-                      className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm flex items-center space-x-1 min-h-[36px]"
-                    >
-                      <DollarSign className="w-3.5 h-3.5" />
-                      <span>+ DIVIDEND</span>
-                    </button>
                     <button
                       type="button"
                       onClick={() => handleOpenBuy(selectedHolding)}
@@ -748,23 +959,14 @@ export const Portfolio: React.FC = () => {
                 </div>
 
                 {selectedHolding.transactions.length === 0 ? (
-                  <div className="py-6 text-center text-slate-400 dark:text-slate-555 font-semibold text-xs">
+                  <div className="py-6 text-center text-slate-400 dark:text-slate-500 font-semibold text-xs">
                     No transactions recorded for {selectedHolding.assetName}.
                   </div>
                 ) : (
-                  <div className="border border-slate-200 dark:border-slate-855 rounded-xl overflow-hidden">
+                  <div className="border border-slate-200 dark:border-slate-800/90 rounded-xl overflow-hidden">
                     <div className="overflow-x-auto w-full">
                       <table className="w-full text-left border-collapse text-xs">
-                        <colgroup>
-                          <col style={{ width: '130px' }} />
-                          <col style={{ width: '100px' }} />
-                          <col style={{ width: '140px' }} />
-                          <col style={{ width: '140px' }} />
-                          <col style={{ width: '150px' }} />
-                          <col style={{ width: '110px' }} />
-                          <col style={{ width: '90px' }} />
-                        </colgroup>
-                        <thead className="bg-slate-50/50 dark:bg-slate-900/40 text-slate-405 dark:text-slate-500 text-[9px] font-bold uppercase tracking-wider border-b border-slate-150 dark:border-slate-855">
+                        <thead className="bg-slate-50/70 dark:bg-[#10141e] text-slate-400 dark:text-slate-500 text-[9px] font-bold uppercase tracking-wider border-b border-slate-150 dark:border-slate-800/80">
                           <tr>
                             <th className="px-4 py-3">Date</th>
                             <th className="px-3 py-3">Type</th>
@@ -772,43 +974,57 @@ export const Portfolio: React.FC = () => {
                             <th className="px-3 py-3 text-right">Price / NAV</th>
                             <th className="px-4 py-3 text-right">Amount</th>
                             <th className="px-3 py-3 text-right">Charges</th>
+                            <th className="px-3 py-3">Reference</th>
                             <th className="px-4 py-3 text-center">Action</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-150 dark:divide-slate-850 font-medium">
+                        <tbody className="divide-y divide-slate-150 dark:divide-slate-800/70 font-medium">
                           {paginatedTransactions.map((tx) => (
-                            <tr key={tx.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors">
-                              <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">{tx.date || '—'}</td>
+                            <tr
+                              key={tx.id}
+                              className="hover:bg-slate-50/50 dark:hover:bg-slate-900/40 transition-colors"
+                            >
+                              <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                {tx.date || '—'}
+                              </td>
                               <td className="px-3 py-3 whitespace-nowrap">
-                                <span className={`px-2 py-0.5 rounded font-extrabold text-[9px] ${
-                                  tx.type === 'BUY'
+                                <span
+                                  className={`px-2 py-0.5 rounded font-extrabold text-[9px] ${tx.type === 'BUY'
                                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                                     : tx.type === 'SELL'
-                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                                }`}>
+                                      ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                                      : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                                    }`}
+                                >
                                   {tx.type}
                                 </span>
                               </td>
-                              <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                                {tx.quantity?.toLocaleString(undefined, { maximumFractionDigits: 4 }) || 0}
+                              <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
+                                {tx.quantity?.toLocaleString('en-IN', { maximumFractionDigits: 4 }) || 0}
                               </td>
-                              <td className="px-3 py-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                              <td className="px-3 py-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
                                 {formatCurrency(tx.price || 0)}
                               </td>
-                              <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap">
-                                <span className={tx.type === 'BUY' ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}>
-                                  {formatCurrency(tx.amount || (tx.quantity * tx.price))}
+                              <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap tabular-nums">
+                                <span className="text-slate-900 dark:text-white">
+                                  {formatCurrency(tx.amount || tx.quantity * tx.price)}
                                 </span>
                               </td>
-                              <td className="px-3 py-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap font-semibold">
+                              <td className="px-3 py-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap font-semibold tabular-nums">
                                 {tx.charges ? formatCurrency(tx.charges) : '₹0'}
+                              </td>
+                              <td className="px-3 py-3 text-slate-500 dark:text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                                {tx.reference || tx.notes || '—'}
                               </td>
                               <td className="px-4 py-3 text-center whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={async () => {
-                                    if (window.confirm('Are you sure you want to delete this transaction record?')) {
+                                    if (
+                                      window.confirm(
+                                        'Are you sure you want to delete this transaction record?'
+                                      )
+                                    ) {
                                       deleteTransaction(tx.id);
                                       showToast('Transaction deleted successfully.', 'info');
                                     }
@@ -827,9 +1043,16 @@ export const Portfolio: React.FC = () => {
 
                     {/* Transaction Activity Log Pagination Bar */}
                     {totalTxItems > 0 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40 p-4 border-t border-slate-150 dark:border-slate-855">
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 dark:bg-[#10141e] p-4 border-t border-slate-150 dark:border-slate-800/80">
                         <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Showing <strong className="text-slate-900 dark:text-white font-extrabold">{txStartItem}–{txEndItem}</strong> of <strong className="text-slate-900 dark:text-white font-extrabold">{totalTxItems}</strong>
+                          Showing{' '}
+                          <strong className="text-slate-900 dark:text-white font-extrabold">
+                            {txStartItem}–{txEndItem}
+                          </strong>{' '}
+                          of{' '}
+                          <strong className="text-slate-900 dark:text-white font-extrabold">
+                            {totalTxItems}
+                          </strong>
                         </div>
 
                         {txTotalPages > 1 && (
@@ -869,13 +1092,6 @@ export const Portfolio: React.FC = () => {
         onClose={() => setIsTxModalOpen(false)}
         holding={selectedHolding}
         initialMode={txModalMode}
-      />
-
-      {/* Dividend Modal */}
-      <DividendModal
-        isOpen={isDivModalOpen}
-        onClose={() => setIsDivModalOpen(false)}
-        defaultInvestmentId={divModalInvestmentId}
       />
     </div>
   );

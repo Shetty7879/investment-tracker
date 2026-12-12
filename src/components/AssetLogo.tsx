@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   TrendingUp,
   Layers,
@@ -7,14 +7,14 @@ import {
   Coins,
   Building2,
   Award,
-  Briefcase
+  Briefcase,
 } from 'lucide-react';
 import {
-  resolveAssetLogoDetails,
-  getAssetInitials,
-  normalizeAssetTypeKey,
-  type ResolveLogoParams
-} from '../utils/logoResolver';
+  resolveCompanyLogo,
+  saveCompanyLogo,
+  getCompanyInitials,
+} from '../services/companyLogoService';
+import { normalizeAssetTypeKey, type ResolveLogoParams } from '../utils/logoResolver';
 import { markLogoFailed } from '../utils/logoCache';
 
 export interface AssetObject {
@@ -26,6 +26,9 @@ export interface AssetObject {
   exchange?: string;
   assetType?: string;
   category?: string;
+  provider?: string;
+  broker?: string;
+  customBroker?: string;
   logoUrl?: string;
   logo_url?: string;
 }
@@ -47,6 +50,9 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
   exchange,
   assetType,
   category,
+  provider,
+  broker,
+  customBroker,
   logoUrl,
   logo_url,
   size = 'md',
@@ -54,53 +60,84 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
   shape = 'rounded',
   showCategoryIcon = false,
 }) => {
-  const displayName = asset?.assetName || asset?.name || name || assetName || symbol || asset?.symbol || 'Asset';
+  const displayName =
+    asset?.assetName || asset?.name || name || assetName || symbol || asset?.symbol || 'Asset';
   const effectiveSymbol = asset?.symbol || symbol;
   const effectiveIsin = asset?.isin || isin;
   const effectiveExchange = asset?.exchange || exchange;
+  const effectiveBroker = asset?.broker || broker;
+  const effectiveCustomBroker = asset?.customBroker || customBroker;
+  const effectiveProvider =
+    effectiveBroker === 'Other' && effectiveCustomBroker
+      ? effectiveCustomBroker
+      : asset?.provider || provider || effectiveCustomBroker || effectiveBroker;
   const rawCategory = asset?.assetType || asset?.category || assetType || category;
   const effectiveCategory = normalizeAssetTypeKey(rawCategory);
   const effectiveLogoUrl = asset?.logoUrl || asset?.logo_url || logoUrl || logo_url;
-  const initials = getAssetInitials(displayName, effectiveSymbol);
+  const initialsTargetName =
+    (effectiveCategory === 'Digital Gold' || effectiveCategory === 'Digital Silver') &&
+    effectiveProvider &&
+    effectiveProvider.toLowerCase() !== 'other' &&
+    displayName.toLowerCase().startsWith('digital ')
+      ? effectiveProvider
+      : displayName;
+  const initials = getCompanyInitials(initialsTargetName, effectiveSymbol);
 
-  const initialRes = resolveAssetLogoDetails({
-    name: displayName,
-    symbol: effectiveSymbol,
-    isin: effectiveIsin,
-    exchange: effectiveExchange,
-    assetType: effectiveCategory,
-    logoUrl: effectiveLogoUrl,
-  });
+  const resolution = useMemo(
+    () =>
+      resolveCompanyLogo({
+        name: displayName,
+        symbol: effectiveSymbol,
+        isin: effectiveIsin,
+        exchange: effectiveExchange,
+        assetType: effectiveCategory,
+        provider: effectiveProvider,
+        broker: effectiveBroker,
+        customBroker: effectiveCustomBroker,
+        logoUrl: effectiveLogoUrl,
+      }),
+    [
+      displayName,
+      effectiveSymbol,
+      effectiveIsin,
+      effectiveExchange,
+      effectiveCategory,
+      effectiveProvider,
+      effectiveBroker,
+      effectiveCustomBroker,
+      effectiveLogoUrl,
+    ]
+  );
 
-  const [candidates, setCandidates] = useState<string[]>(initialRes.candidateUrls);
+  const [candidates, setCandidates] = useState<string[]>(resolution.candidateUrls);
   const [candidateIndex, setCandidateIndex] = useState<number>(0);
-  const [hasError, setHasError] = useState<boolean>(initialRes.candidateUrls.length === 0);
+  const [hasError, setHasError] = useState<boolean>(resolution.candidateUrls.length === 0);
 
-  // Diagnostic logger (Requirement 12)
+  // Sync candidate list cleanly when asset identity changes
   useEffect(() => {
-    const currentUrl = candidates[candidateIndex] || null;
-    const isLoaded = !hasError && !!currentUrl;
-    console.log(
-      `[AssetLogo Debug] Asset: ${displayName} | Symbol: ${effectiveSymbol || 'N/A'} | ISIN: ${effectiveIsin || 'N/A'} | Type: ${effectiveCategory} | Source: ${initialRes.source} | URL: ${currentUrl || 'N/A'} | Status: ${isLoaded ? 'LOADED' : (hasError ? 'FAILED_INITIALS' : 'PENDING')}`
-    );
-  }, [displayName, effectiveSymbol, effectiveIsin, effectiveCategory, initialRes.source, candidateIndex, candidates, hasError]);
-
-  // Update candidates when props or asset object changes
-  useEffect(() => {
-    const newRes = resolveAssetLogoDetails({
-      name: displayName,
-      symbol: effectiveSymbol,
-      isin: effectiveIsin,
-      exchange: effectiveExchange,
-      assetType: effectiveCategory,
-      logoUrl: effectiveLogoUrl,
-    });
-    setCandidates(newRes.candidateUrls);
+    setCandidates(resolution.candidateUrls);
     setCandidateIndex(0);
-    setHasError(newRes.candidateUrls.length === 0);
-  }, [asset?.id, displayName, effectiveSymbol, effectiveIsin, effectiveExchange, effectiveCategory, effectiveLogoUrl]);
+    setHasError(resolution.candidateUrls.length === 0);
+  }, [asset?.id, resolution]);
 
-  const currentUrl = !hasError && candidateIndex < candidates.length ? candidates[candidateIndex] : null;
+  const currentUrl =
+    !hasError && candidateIndex < candidates.length ? candidates[candidateIndex] : null;
+
+  const handleImageLoad = () => {
+    if (currentUrl) {
+      saveCompanyLogo(
+        {
+          name: displayName,
+          symbol: effectiveSymbol,
+          isin: effectiveIsin,
+          exchange: effectiveExchange,
+          assetType: effectiveCategory,
+          provider: effectiveProvider,
+        },
+        currentUrl
+      );
+    }
+  };
 
   const handleImageError = () => {
     const failedUrl = candidates[candidateIndex];
@@ -109,7 +146,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
     }
 
     if (candidateIndex + 1 < candidates.length) {
-      setCandidateIndex(prev => prev + 1);
+      setCandidateIndex((prev) => prev + 1);
     } else {
       setHasError(true);
     }
@@ -119,17 +156,22 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
   const getSizeStyles = () => {
     if (typeof size === 'number') {
       return {
-        style: { width: `${size}px`, height: `${size}px`, minWidth: `${size}px`, minHeight: `${size}px` },
-        textSize: size <= 28 ? 'text-[10px]' : size <= 36 ? 'text-xs' : 'text-sm',
+        style: {
+          width: `${size}px`,
+          height: `${size}px`,
+          minWidth: `${size}px`,
+          minHeight: `${size}px`,
+        },
+        textSize: size <= 28 ? 'text-[10px]' : size <= 36 ? 'text-xs' : 'text-sm font-bold',
         iconSize: Math.max(12, Math.floor(size * 0.45)),
       };
     }
 
     switch (size) {
       case 'xs':
-        return { dimensions: 'w-6 h-6 min-w-6 min-h-6', textSize: 'text-[9px]', iconSize: 12 };
+        return { dimensions: 'w-6 h-6 min-w-6 min-h-6', textSize: 'text-[9px] font-bold', iconSize: 12 };
       case 'sm':
-        return { dimensions: 'w-8 h-8 min-w-8 min-h-8', textSize: 'text-[11px]', iconSize: 14 };
+        return { dimensions: 'w-8 h-8 min-w-8 min-h-8', textSize: 'text-[11px] font-bold', iconSize: 14 };
       case 'lg':
         return { dimensions: 'w-12 h-12 min-w-12 min-h-12', textSize: 'text-base font-bold', iconSize: 22 };
       case 'xl':
@@ -142,17 +184,15 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
 
   const { dimensions, style, textSize, iconSize } = getSizeStyles();
 
-  // Shape class
   const shapeClass =
     shape === 'circle' ? 'rounded-full' : shape === 'square' ? 'rounded-md' : 'rounded-xl';
 
-  // Render Fallback Component
   const renderFallback = () => {
     switch (effectiveCategory) {
       case 'Stock':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-500/10 via-blue-500/10 to-indigo-600/15 text-indigo-600 dark:text-indigo-400 font-bold font-sans tracking-tight border border-indigo-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-500/15 via-blue-500/10 to-indigo-600/20 text-indigo-600 dark:text-indigo-300 font-bold font-sans tracking-tight border border-indigo-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <TrendingUp size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -160,7 +200,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'ETF':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-500/10 via-teal-500/10 to-emerald-600/15 text-emerald-600 dark:text-emerald-400 font-bold font-sans tracking-tight border border-emerald-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-500/15 via-teal-500/10 to-emerald-600/20 text-emerald-600 dark:text-emerald-300 font-bold font-sans tracking-tight border border-emerald-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Layers size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -168,7 +208,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'Mutual Fund':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-500/10 via-violet-500/10 to-purple-600/15 text-purple-600 dark:text-purple-400 font-bold font-sans tracking-tight border border-purple-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-500/15 via-violet-500/10 to-purple-600/20 text-purple-600 dark:text-purple-300 font-bold font-sans tracking-tight border border-purple-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Landmark size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -176,7 +216,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'IPO':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-500/10 via-orange-500/10 to-amber-600/15 text-amber-600 dark:text-amber-400 font-bold font-sans tracking-tight border border-amber-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-amber-600/20 text-amber-600 dark:text-amber-300 font-bold font-sans tracking-tight border border-amber-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Sparkles size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -184,7 +224,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'Digital Gold':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-400/20 via-yellow-500/20 to-amber-600/25 text-amber-600 dark:text-amber-400 font-bold font-sans tracking-tight border border-amber-400/30 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-400/20 via-yellow-500/20 to-amber-600/25 text-amber-600 dark:text-amber-300 font-bold font-sans tracking-tight border border-amber-400/30 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Coins size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -192,7 +232,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'Digital Silver':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-300/30 via-slate-400/20 to-slate-500/25 text-slate-700 dark:text-slate-300 font-bold font-sans tracking-tight border border-slate-400/30 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-300/30 via-slate-400/20 to-slate-500/25 text-slate-700 dark:text-slate-200 font-bold font-sans tracking-tight border border-slate-400/30 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Coins size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -200,7 +240,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'Crypto':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-cyan-500/10 via-sky-500/10 to-cyan-600/15 text-cyan-600 dark:text-cyan-400 font-bold font-sans tracking-tight border border-cyan-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-cyan-500/15 via-sky-500/10 to-cyan-600/20 text-cyan-600 dark:text-cyan-300 font-bold font-sans tracking-tight border border-cyan-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Coins size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -208,7 +248,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'Fixed Deposit':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-500/10 via-pink-500/10 to-rose-600/15 text-rose-600 dark:text-rose-400 font-bold font-sans tracking-tight border border-rose-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-500/15 via-pink-500/10 to-rose-600/20 text-rose-600 dark:text-rose-300 font-bold font-sans tracking-tight border border-rose-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Building2 size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -216,7 +256,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       case 'Bond':
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-500/10 via-indigo-500/10 to-blue-600/15 text-blue-600 dark:text-blue-400 font-bold font-sans tracking-tight border border-blue-500/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-500/15 via-indigo-500/10 to-blue-600/20 text-blue-600 dark:text-blue-300 font-bold font-sans tracking-tight border border-blue-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Award size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -225,7 +265,7 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       default:
         return (
           <div
-            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-500/10 via-slate-600/10 to-slate-700/15 text-slate-600 dark:text-slate-400 font-bold font-sans tracking-tight border border-slate-400/20 shadow-inner ${shapeClass}`}
+            className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-500/15 via-slate-600/15 to-slate-700/20 text-slate-600 dark:text-slate-300 font-bold font-sans tracking-tight border border-slate-500/25 shadow-inner ${shapeClass}`}
           >
             {showCategoryIcon ? <Briefcase size={iconSize} /> : <span className={textSize}>{initials}</span>}
           </div>
@@ -233,18 +273,26 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
     }
   };
 
+  const showingImage = !hasError && Boolean(currentUrl);
+
   return (
     <div
       style={style}
-      className={`relative flex items-center justify-center shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/50 shadow-sm transition-all ${shapeClass} ${dimensions || ''} ${className}`}
+      className={`relative flex items-center justify-center shrink-0 overflow-hidden shadow-sm transition-all ${shapeClass} ${dimensions || ''} ${
+        showingImage
+          ? 'bg-white dark:bg-slate-100/95 border border-slate-200/80 dark:border-slate-700/80'
+          : 'bg-slate-100 dark:bg-[#111622]'
+      } ${className}`}
     >
-      {!hasError && currentUrl ? (
+      {showingImage && currentUrl ? (
         <img
           src={currentUrl}
           alt={`${displayName} logo`}
           loading="lazy"
+          decoding="async"
+          onLoad={handleImageLoad}
           onError={handleImageError}
-          className="w-full h-full object-contain p-1 select-none transition-opacity duration-200"
+          className="w-full h-full object-contain p-1.5 select-none transition-opacity duration-200"
         />
       ) : (
         renderFallback()

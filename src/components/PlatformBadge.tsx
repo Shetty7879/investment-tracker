@@ -7,6 +7,18 @@ const PLATFORM_STYLES: Record<string, { bg: string; text: string; border: string
     border: 'border-purple-200/50 dark:border-purple-900/30',
     icon: '🟣'
   },
+  'Google Pay': {
+    bg: 'bg-sky-500/10 dark:bg-sky-950/20',
+    text: 'text-sky-700 dark:text-sky-400',
+    border: 'border-sky-200/50 dark:border-sky-900/30',
+    icon: '🔵'
+  },
+  'Paytm': {
+    bg: 'bg-cyan-500/10 dark:bg-cyan-950/20',
+    text: 'text-cyan-700 dark:text-cyan-400',
+    border: 'border-cyan-200/50 dark:border-cyan-900/30',
+    icon: '💠'
+  },
   'Dhan': {
     bg: 'bg-emerald-500/10 dark:bg-emerald-950/20',
     text: 'text-emerald-700 dark:text-emerald-400',
