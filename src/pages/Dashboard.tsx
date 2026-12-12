@@ -6,7 +6,6 @@ import {
   Plus,
   PieChart as PieChartIcon,
   Layers,
-  History,
   ArrowUpRight,
 } from 'lucide-react';
 import {
@@ -23,7 +22,6 @@ import {
 } from 'recharts';
 import { InvestmentModal } from '../components/InvestmentModal';
 import { AssetLogo } from '../components/AssetLogo';
-import { PlatformBadge } from '../components/PlatformBadge';
 import { PortfolioCategoryTabs } from '../components/PortfolioCategoryTabs';
 import { DigitalGoldSection } from '../components/DigitalGoldSection';
 import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
@@ -173,43 +171,6 @@ export const Dashboard: React.FC = () => {
       .sort((a, b) => (b.investedAmount ?? 0) - (a.investedAmount ?? 0))
       .slice(0, 6);
   }, [categoryActiveHoldings]);
-
-  // Recent Transactions deduplicated and filtered by selected category
-  const recentTransactions = useMemo(() => {
-    const invMap = new Map(filteredInvs.map((inv) => [inv.id, inv]));
-    const seenIds = new Set<string>();
-
-    const categoryTxSource =
-      selectedCategory === 'All' ? filteredTxs : categoryFilteredTxs;
-
-    return categoryTxSource
-      .filter((tx) => {
-        if (seenIds.has(tx.id)) return false;
-        seenIds.add(tx.id);
-        return invMap.has(tx.investmentId);
-      })
-      .map((tx) => {
-        const parent = invMap.get(tx.investmentId)!;
-        const broker =
-          parent.broker === 'Other' && parent.customBroker
-            ? parent.customBroker
-            : parent.broker || 'Other';
-        return {
-          ...tx,
-          assetName: parent.assetName,
-          symbol: parent.symbol,
-          category: parent.category || parent.assetType,
-          broker,
-          assetObj: parent,
-        };
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.date || b.createdAt || 0).getTime() -
-          new Date(a.date || a.createdAt || 0).getTime()
-      )
-      .slice(0, 8);
-  }, [filteredInvs, filteredTxs, categoryFilteredTxs, selectedCategory]);
 
   return (
     <div className="space-y-6 animate-slide-in pb-10 font-sans">
@@ -658,149 +619,6 @@ export const Dashboard: React.FC = () => {
                   </div>
                 );
               })}
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* 9. Recent Transactions Section */}
-      <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
-          <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-emerald-500 shrink-0" />
-            <div>
-              <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
-                Recent Transactions
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-0 font-medium">
-                Latest recorded purchases and sales ({selectedCategory})
-              </p>
-            </div>
-          </div>
-          {recentTransactions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => navigateTo('investments')}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-            >
-              Manage All
-            </button>
-          )}
-        </div>
-
-        {recentTransactions.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
-            No transactions recorded for {selectedCategory}.
-          </div>
-        ) : (
-          <>
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto w-full">
-              <table className="w-full text-left border-collapse text-xs font-table">
-                <thead className="bg-slate-50/70 dark:bg-[#10141e] text-slate-500 dark:text-slate-400 text-[10px] font-semibold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800/80">
-                  <tr>
-                    <th className="px-4 py-3">Asset</th>
-                    <th className="px-3 py-3">Type</th>
-                    <th className="px-3 py-3 text-right">Quantity</th>
-                    <th className="px-3 py-3 text-right">Price</th>
-                    <th className="px-3 py-3">Date</th>
-                    <th className="px-4 py-3">Broker</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-150 dark:divide-slate-800/70 font-medium">
-                  {recentTransactions.map((tx) => (
-                    <tr
-                      key={tx.id}
-                      className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-colors"
-                    >
-                      <td className="px-4 py-3 font-display font-semibold text-slate-900 dark:text-white max-w-[220px]">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <AssetLogo asset={tx.assetObj} size="md" />
-                          <div className="min-w-0">
-                            <span className="block truncate">{tx.assetName}</span>
-                            {tx.reference && (
-                              <span className="block text-[10px] font-mono text-slate-400 truncate">
-                                Ref: {tx.reference}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded font-extrabold text-[9px] ${tx.type === 'BUY'
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                            : tx.type === 'SELL'
-                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                              : 'bg-slate-500/10 text-slate-500 dark:text-slate-300 border border-slate-500/20'
-                            }`}
-                        >
-                          {tx.type}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-right font-bold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
-                        {formatQuantityWithUnit(
-                          tx.quantity || 0,
-                          tx.category,
-                          tx.assetObj?.weightUnit
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                        {formatCurrency(tx.price || 0)}
-                      </td>
-                      <td className="px-3 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {tx.date || '—'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <PlatformBadge name={tx.broker} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Transaction Cards */}
-            <div className="md:hidden space-y-2.5">
-              {recentTransactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="rounded-xl bg-slate-50/70 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <AssetLogo asset={tx.assetObj} size="md" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`px-1.5 py-0.5 rounded font-extrabold text-[9px] ${tx.type === 'BUY'
-                            ? 'bg-emerald-500/10 text-emerald-500'
-                            : tx.type === 'SELL'
-                              ? 'bg-rose-500/10 text-rose-500'
-                              : 'bg-slate-500/10 text-slate-400'
-                            }`}
-                        >
-                          {tx.type}
-                        </span>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {tx.assetName}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 m-0 mt-0.5">
-                        {tx.date || '—'} · {tx.broker}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    <span className="block text-xs font-bold text-slate-900 dark:text-white tabular-nums">
-                      {tx.quantity?.toLocaleString('en-IN', { maximumFractionDigits: 4 }) || 0} qty
-                    </span>
-                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      @ {formatCurrency(tx.price || 0)}
-                    </span>
-                  </div>
-                </div>
-              ))}
             </div>
           </>
         )}
