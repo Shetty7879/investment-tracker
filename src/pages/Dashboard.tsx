@@ -4,77 +4,73 @@ import { usePortfolio } from '../hooks/usePortfolio';
 import {
   Briefcase,
   Plus,
+  PieChart as PieChartIcon,
+  Layers,
+  History,
   ArrowUpRight,
-  ArrowDownRight,
-  Calendar,
-  DollarSign
 } from 'lucide-react';
-import { InvestmentModal } from '../components/InvestmentModal';
-import { MoneyModal } from '../components/MoneyModal';
-import { AssetLogo } from '../components/AssetLogo';
-import { getAssetTypeBadgeStyle, getBrokerBadgeStyle } from '../utils/badgeStyles';
 import {
-  isCommodityCategory,
-  calculateMonthlyInvested,
-  calculateTotalInvested,
-  calculateTotalInvestedByPlatform,
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
+import { InvestmentModal } from '../components/InvestmentModal';
+import { AssetLogo } from '../components/AssetLogo';
+import { PlatformBadge } from '../components/PlatformBadge';
+import { PortfolioCategoryTabs } from '../components/PortfolioCategoryTabs';
+import { DigitalGoldSection } from '../components/DigitalGoldSection';
+import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
+import {
   isDemoInvestment,
-  isDemoTransaction
+  isDemoTransaction,
 } from '../services/portfolioCalculationService';
 import {
-  calculateTotalDividendIncome,
-  calculateMonthlyDividendIncome,
-  calculateUpcomingDividends
-} from '../utils/calculations';
+  getConsolidatedHoldings,
+  isHoldingActive,
+  formatQuantityWithUnit,
+} from '../utils/consolidation';
+import { generatePortfolioSnapshots } from '../services/portfolioSnapshotService';
+import {
+  computeCategoryAllocation,
+  computeCategoryOverviewSummary,
+  computeDigitalGoldSummary,
+  getPortfolioCategoryCounts,
+  isUSStockHolding,
+  matchesPortfolioCategoryTab,
+  type PortfolioCategoryTab,
+} from '../utils/portfolioFilters';
 
-import { isHoldingActive, calculateActiveHoldings } from '../utils/consolidation';
+type ChartRange = '1M' | '3M' | '6M' | '1Y' | 'ALL';
 
-const REVERSE_TYPE_MAPPING: Record<string, string> = {
-  'Stocks': 'Stock',
-  'ETFs': 'ETF',
-  'IPOs': 'IPO',
-  'Mutual Funds': 'Mutual Fund',
-  'Gold': 'Digital Gold',
-  'Silver': 'Digital Silver',
-  'Platinum': 'Digital Platinum',
-  'Crypto': 'Crypto',
-  'Fixed Deposits': 'Fixed Deposit',
-  'Bond': 'Bond',
-  'Other': 'Other'
-};
+const CHART_RANGES: ChartRange[] = ['1M', '3M', '6M', '1Y', 'ALL'];
 
 export const Dashboard: React.FC = () => {
   const {
     formatCurrency,
     navigateTo,
-    moneyRecords,
     investments,
     transactions: allTransactions,
     marketPrices,
     dataTypeFilter,
     ownerFilter,
-    dividends
   } = useApp();
 
-  const totalDividendIncome = useMemo(() => calculateTotalDividendIncome(dividends), [dividends]);
-  const monthlyDividendIncome = useMemo(() => calculateMonthlyDividendIncome(dividends), [dividends]);
-  const upcomingDividendIncome = useMemo(() => calculateUpcomingDividends(dividends), [dividends]);
-
-  // Modal State
-  const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
-  const [isMoneyModalOpen, setIsMoneyModalOpen] = useState(false);
-
-  // Holdings computed by the hook (used for display list, active count, and platform map)
   const { holdings } = usePortfolio();
 
-  // Active Holdings Count using authoritative calculateActiveHoldings helper
-  const activeHoldingsCount = useMemo(() => {
-    return calculateActiveHoldings(holdings, allTransactions, marketPrices);
-  }, [holdings, allTransactions, marketPrices]);
+  const [selectedCategory, setSelectedCategory] = useState<PortfolioCategoryTab>('All');
+  const [chartRange, setChartRange] = useState<ChartRange>('ALL');
+  const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
 
-  // Filter raw investments and transactions matching active dataTypeFilter and ownerFilter
+  // Filter raw investments & transactions by active global dataTypeFilter and ownerFilter
   const filteredInvs = useMemo(() => {
-    return investments.filter(inv => {
+    return investments.filter((inv) => {
       const isDemo = isDemoInvestment(inv);
       if (dataTypeFilter === 'Real' && isDemo) return false;
       if (dataTypeFilter === 'Demo' && !isDemo) return false;
@@ -84,103 +80,155 @@ export const Dashboard: React.FC = () => {
   }, [investments, dataTypeFilter, ownerFilter]);
 
   const filteredTxs = useMemo(() => {
-    return allTransactions.filter(tx => {
+    return allTransactions.filter((tx) => {
       const isDemo = isDemoTransaction(tx, investments);
       if (dataTypeFilter === 'Real' && isDemo) return false;
       if (dataTypeFilter === 'Demo' && !isDemo) return false;
-      const parent = investments.find(inv => inv.id === tx.investmentId);
+      const parent = investments.find((inv) => inv.id === tx.investmentId);
       if (parent && ownerFilter !== 'All' && parent.owner !== ownerFilter) return false;
       return true;
     });
   }, [allTransactions, investments, dataTypeFilter, ownerFilter]);
 
-  // Calculate basic details: Number of Investments (from holdings which are owner/date filtered)
-  const numberOfInvestments = holdings.filter(isHoldingActive).length;
+  // Consolidated holdings & active holdings (single source of truth)
+  const consolidatedHoldings = useMemo(() => {
+    return getConsolidatedHoldings(holdings, allTransactions, marketPrices);
+  }, [holdings, allTransactions, marketPrices]);
 
-  // AUTHORITATIVE total invested — single source of truth
-  const totalInvestedAmount = useMemo(() => {
-    return calculateTotalInvested(filteredInvs, filteredTxs, marketPrices);
-  }, [filteredInvs, filteredTxs, marketPrices]);
+  const activeHoldings = useMemo(() => {
+    return consolidatedHoldings.filter(isHoldingActive);
+  }, [consolidatedHoldings]);
 
-  // Monthly Invested Calculation — same authoritative engine
-  const currentYear = new Date().getFullYear();
-  const currentMonthIdx = new Date().getMonth();
-  const monthlyInvestedAmount = calculateMonthlyInvested(filteredTxs, filteredInvs, currentYear, currentMonthIdx);
+  // Category tab counts across active holdings
+  const categoryCounts = useMemo(() => {
+    return getPortfolioCategoryCounts(activeHoldings);
+  }, [activeHoldings]);
 
-  // Filter and sort for Recent Investments (top 5 sorted by buy date / purchase date)
-  const recentInvestments = [...holdings]
-    .sort((a, b) => new Date(b.buyDate || b.purchaseDate || 0).getTime() - new Date(a.buyDate || a.purchaseDate || 0).getTime())
-    .slice(0, 5);
+  // Shared overview summary (Total Amount Invested ONLY)
+  const overviewSummary = useMemo(() => {
+    return computeCategoryOverviewSummary({
+      activeHoldings,
+      selectedCategory,
+    });
+  }, [activeHoldings, selectedCategory]);
 
-  const getInvestmentStatus = (inv: any): string => {
-    const cat = inv.category || inv.assetType || '';
-    if (cat === 'IPOs' || cat === 'IPO') {
-      return inv.allotmentStatus || inv.ipoAllotmentStatus || 'Applied';
-    }
-    return (inv.quantity ?? 0) > 0 ? 'Active' : 'Sold';
-  };
-
-  const renderStatusBadge = (status: string) => {
-    let colorClass = 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25';
-    if (status === 'Applied' || status === 'Partially Allotted') {
-      colorClass = 'bg-amber-500/10 text-amber-500 border-amber-500/25';
-    } else if (status === 'Sold' || status === 'Not Allotted' || status === 'Withdrawn') {
-      colorClass = 'bg-rose-500/10 text-rose-500 border-rose-500/25';
-    }
-    return (
-      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${colorClass}`}>
-        {status}
-      </span>
+  // Category-filtered active holdings
+  const categoryActiveHoldings = useMemo(() => {
+    return activeHoldings.filter((h) =>
+      matchesPortfolioCategoryTab(h, selectedCategory)
     );
-  };
+  }, [activeHoldings, selectedCategory]);
 
-  // Filter money tracker records to show real data only
-  const filteredMoneyRecords = moneyRecords.filter(r => !r.isDemo);
+  // Digital Gold dedicated metrics (active + sold tx counts, accumulated grams)
+  const digitalGoldConsolidated = useMemo(() => {
+    return consolidatedHoldings.filter((h) =>
+      matchesPortfolioCategoryTab(h, 'Digital Gold')
+    );
+  }, [consolidatedHoldings]);
 
-  const totalToReceive = filteredMoneyRecords
-    .filter(r => r.type === 'receive')
-    .reduce((sum, r) => sum + Math.max(0, r.amount - r.amountPaid), 0);
+  const digitalGoldSummary = useMemo(() => {
+    return computeDigitalGoldSummary(digitalGoldConsolidated);
+  }, [digitalGoldConsolidated]);
 
-  const totalToGive = filteredMoneyRecords
-    .filter(r => r.type === 'give')
-    .reduce((sum, r) => sum + Math.max(0, r.amount - r.amountPaid), 0);
+  // Category-filtered raw investments & transactions for invested-capital timeline
+  const categoryFilteredInvs = useMemo(() => {
+    return filteredInvs.filter((inv) =>
+      matchesPortfolioCategoryTab(inv, selectedCategory)
+    );
+  }, [filteredInvs, selectedCategory]);
 
-  const pendingReceiveCount = filteredMoneyRecords
-    .filter(r => r.type === 'receive' && r.amountPaid < r.amount)
-    .length;
+  const categoryFilteredTxs = useMemo(() => {
+    const invIds = new Set(categoryFilteredInvs.map((inv) => inv.id));
+    return filteredTxs.filter((tx) => invIds.has(tx.investmentId));
+  }, [filteredTxs, categoryFilteredInvs]);
 
-  const pendingGiveCount = filteredMoneyRecords
-    .filter(r => r.type === 'give' && r.amountPaid < r.amount)
-    .length;
+  // Historical snapshots of invested capital for selected category & range
+  const chartSeries = useMemo(() => {
+    if (categoryFilteredInvs.length === 0) return [];
 
-  // Group investments by platform using the canonical calculation engine
-  // This guarantees: sum of platform totals === totalInvestedAmount
-  const platformTotalsMap = useMemo(() => {
-    return calculateTotalInvestedByPlatform(filteredInvs, filteredTxs, marketPrices);
-  }, [filteredInvs, filteredTxs, marketPrices]);
+    const snapshots = generatePortfolioSnapshots({
+      investments: categoryFilteredInvs,
+      transactions: categoryFilteredTxs,
+      dateFilter: chartRange === 'ALL' ? 'all-time' : chartRange,
+    });
 
-  const platformInvestments = Object.entries(platformTotalsMap)
-    .map(([name, amount]) => ({ name, amount }))
-    .filter(p => p.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
+    return snapshots.map((s) => ({
+      date: s.displayDate,
+      rawDate: s.date,
+      investedAmount: s.investedCapital,
+    }));
+  }, [categoryFilteredInvs, categoryFilteredTxs, chartRange]);
+
+  // Asset allocation breakdown strictly by Amount Invested
+  const allocationData = useMemo(() => {
+    return computeCategoryAllocation({
+      activeHoldings,
+      selectedCategory,
+    });
+  }, [activeHoldings, selectedCategory]);
+
+  // Top Holdings sorted strictly by largest Amount Invested
+  const topHoldings = useMemo(() => {
+    return [...categoryActiveHoldings]
+      .sort((a, b) => (b.investedAmount ?? 0) - (a.investedAmount ?? 0))
+      .slice(0, 6);
+  }, [categoryActiveHoldings]);
+
+  // Recent Transactions deduplicated and filtered by selected category
+  const recentTransactions = useMemo(() => {
+    const invMap = new Map(filteredInvs.map((inv) => [inv.id, inv]));
+    const seenIds = new Set<string>();
+
+    const categoryTxSource =
+      selectedCategory === 'All' ? filteredTxs : categoryFilteredTxs;
+
+    return categoryTxSource
+      .filter((tx) => {
+        if (seenIds.has(tx.id)) return false;
+        seenIds.add(tx.id);
+        return invMap.has(tx.investmentId);
+      })
+      .map((tx) => {
+        const parent = invMap.get(tx.investmentId)!;
+        const broker =
+          parent.broker === 'Other' && parent.customBroker
+            ? parent.customBroker
+            : parent.broker || 'Other';
+        return {
+          ...tx,
+          assetName: parent.assetName,
+          symbol: parent.symbol,
+          category: parent.category || parent.assetType,
+          broker,
+          assetObj: parent,
+        };
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.date || b.createdAt || 0).getTime() -
+          new Date(a.date || a.createdAt || 0).getTime()
+      )
+      .slice(0, 8);
+  }, [filteredInvs, filteredTxs, categoryFilteredTxs, selectedCategory]);
 
   return (
-    <div className="space-y-6 animate-slide-in pb-8 font-sans font-medium text-xs text-slate-700 dark:text-slate-350">
-
-      {/* Portfolio Overview Section Header */}
+    <div className="space-y-6 animate-slide-in pb-10 font-sans">
+      {/* 1. Dashboard Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white m-0">Portfolio Overview</h2>
-          <p className="font-sans text-xs sm:text-sm text-slate-405 dark:text-slate-500 m-0 font-medium">
-            Your investment and money overview.
+          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white m-0">
+            Dashboard
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 mb-0 font-medium">
+            Acquisition cost across your active holdings
           </p>
         </div>
 
-        {/* Global Filter Switchers & Quick Actions */}
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
           <button
+            type="button"
             onClick={() => setIsAssetModalOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-sans font-semibold text-sm shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap active:scale-95 w-full sm:w-auto min-h-[44px]"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer whitespace-nowrap active:scale-95 min-h-[44px]"
           >
             <Plus className="h-4 w-4" />
             <span>Add Investment</span>
@@ -188,195 +236,362 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Summary Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {/* Total Amount Invested */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default animate-fade-in animate-duration-300">
-          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">TOTAL AMOUNT INVESTED</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
-                <Briefcase className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
-              </div>
-            </div>
-            <div>
-              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#10b981] dark:text-[#36E6B4] [text-shadow:0_0_14px_rgba(54,230,180,0.25)] leading-none tracking-tight truncate">
-                {formatCurrency(totalInvestedAmount)}
-              </div>
-              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
-                Total capital deployed
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Active Investments */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default">
-          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">📦 ACTIVE INVESTMENTS</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
-                <ArrowUpRight className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
-              </div>
-            </div>
-            <div>
-              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#f59e0b] dark:text-[#FFC94A] [text-shadow:0_0_14px_rgba(255,201,74,0.25)] leading-none tracking-tight truncate">
-                {numberOfInvestments}
-              </div>
-              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
-                Investment records
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Active Holdings */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default">
-          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">💼 ACTIVE HOLDINGS</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
-                <ArrowUpRight className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
-              </div>
-            </div>
-            <div>
-              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#0ea5e9] dark:text-[#5CC8FF] [text-shadow:0_0_14px_rgba(92,200,255,0.25)] leading-none tracking-tight truncate">
-                {activeHoldingsCount}
-              </div>
-              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
-                Unique assets in portfolio
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Monthly Invested */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200/80 dark:border-slate-800/60 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-h-[160px] sm:min-h-[180px] hover:border-indigo-500/30 dark:hover:border-indigo-500/30 hover:shadow-md transition-all duration-300 group cursor-default animate-fade-in animate-duration-300">
-          <div className="w-full flex flex-col justify-between h-full gap-y-4 sm:gap-y-5">
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-sans font-semibold uppercase tracking-wider">
-              <span className="font-display font-semibold text-[10px] sm:text-[11px] truncate pr-1">📅 MONTHLY INVESTED</span>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/40 group-hover:border-indigo-500/20 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/20 group-hover:text-indigo-500 transition-all shrink-0">
-                <Calendar className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
-              </div>
-            </div>
-            <div>
-              <div className="font-display tabular-nums text-xl sm:text-2xl md:text-3xl font-extrabold text-[#8b5cf6] dark:text-[#B77CFF] [text-shadow:0_0_14px_rgba(183,124,255,0.25)] leading-none tracking-tight truncate">
-                {formatCurrency(monthlyInvestedAmount)}
-              </div>
-              <div className="font-sans text-[11px] sm:text-xs text-slate-500 dark:text-slate-405/90 font-medium mt-2 truncate">
-                Invested this month
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Investments List Section */}
-      <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-855 pb-2">
+      {/* 2. Single Financial Summary Card: TOTAL AMOUNT INVESTED */}
+      <section
+        className={`rounded-3xl bg-white dark:bg-[#0b0e14] p-5 sm:p-7 shadow-sm transition-colors ${
+          selectedCategory === 'Digital Gold'
+            ? 'border border-amber-500/35'
+            : 'border border-slate-200 dark:border-slate-800/90'
+        }`}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div>
-            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white m-0">
-              📋 Recent Investments
-            </h3>
-            <p className="font-sans text-xs text-slate-400 dark:text-slate-555 mt-0.5 mb-0 font-medium">
-              Your latest investment records.
+            <span className="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 block">
+              Total Amount Invested
+            </span>
+            <div className="font-display tabular-nums text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white mt-2">
+              {formatCurrency(overviewSummary.totalInvested)}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-2 mb-0">
+              Acquisition cost of currently held investments
+              {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
             </p>
           </div>
-          {numberOfInvestments > 0 && (
-            <button
-              onClick={() => navigateTo('investments')}
-              className="font-sans text-xs font-semibold text-indigo-650 dark:text-indigo-400 hover:text-indigo-700 hover:underline cursor-pointer"
+
+          <div className="flex items-center gap-3 self-start md:self-center">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#121621] border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <Briefcase
+                className={`w-3.5 h-3.5 ${
+                  selectedCategory === 'Digital Gold' ? 'text-amber-500' : 'text-emerald-500'
+                }`}
+              />
+              <span>
+                <strong className="text-slate-900 dark:text-white tabular-nums">
+                  {overviewSummary.activeCount}
+                </strong>{' '}
+                active holding{overviewSummary.activeCount !== 1 ? 's' : ''}
+                {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
+              </span>
+            </span>
+            <div
+              className={`hidden sm:flex p-3 rounded-2xl shrink-0 border ${
+                selectedCategory === 'Digital Gold'
+                  ? 'bg-amber-500/10 border-amber-500/25 text-amber-500'
+                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+              }`}
             >
-              View All
+              <Layers className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Shared Portfolio Category Tabs */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <PortfolioCategoryTabs
+          value={selectedCategory}
+          onChange={setSelectedCategory}
+          counts={categoryCounts}
+        />
+
+        <button
+          type="button"
+          onClick={() => navigateTo('portfolio')}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+        >
+          <span>Open My Portfolio</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Dedicated Digital Gold Overview when Digital Gold Tab Selected */}
+      {selectedCategory === 'Digital Gold' && (
+        <DigitalGoldSection
+          summary={digitalGoldSummary}
+          holdings={categoryActiveHoldings}
+          formatCurrency={formatCurrency}
+        />
+      )}
+
+      {/* 4. Amount Invested Chart + 5. Asset Allocation Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* 4. Amount Invested Over Time (2/3 width on desktop) */}
+        <section className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm flex flex-col justify-between space-y-4 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-3">
+            <div>
+              <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
+                Amount Invested Over Time
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 m-0 mt-0.5 font-medium">
+                Cumulative active acquisition cost for {selectedCategory === 'All' ? 'all holdings' : selectedCategory}
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#10141e] border border-slate-200 dark:border-slate-800 p-1 self-start sm:self-auto">
+              {CHART_RANGES.map((range) => {
+                const active = chartRange === range;
+                return (
+                  <button
+                    key={range}
+                    type="button"
+                    onClick={() => setChartRange(range)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${active
+                      ? 'bg-emerald-500/15 dark:bg-[#0e1f17] text-slate-950 dark:text-white border-emerald-500/75 dark:border-emerald-400/65'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                  >
+                    {range}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="h-[260px] sm:h-[300px] w-full">
+            {chartSeries.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center px-4">
+                <Layers className="w-8 h-8 text-slate-400 dark:text-slate-600 mb-2" />
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 m-0">
+                  No invested capital history yet
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-500 mt-1 max-w-sm">
+                  {categoryActiveHoldings.length === 0
+                    ? `No active holdings in ${selectedCategory}.`
+                    : 'Record purchases or holdings to visualize invested capital over time.'}
+                </p>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={chartSeries}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="investedAmountGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(148, 163, 184, 0.14)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={28}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={72}
+                    tickFormatter={(val: number) => formatCurrency(val)}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0f131d',
+                      borderColor: '#1e293b',
+                      borderRadius: '12px',
+                      fontSize: '12px',
+                      color: '#f8fafc',
+                    }}
+                    formatter={(val) => [
+                      formatCurrency(Number(val) || 0),
+                      'Amount Invested',
+                    ]}
+                    labelStyle={{ color: '#94a3b8', fontWeight: 600, marginBottom: '4px' }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="investedAmount"
+                    stroke="#10b981"
+                    strokeWidth={2.25}
+                    fillOpacity={1}
+                    fill="url(#investedAmountGrad)"
+                    name="investedAmount"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </section>
+
+        {/* 5. Asset Allocation Based on Amount Invested (1/3 width on desktop) */}
+        <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm flex flex-col space-y-4 min-w-0">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
+            <div className="flex items-center gap-2">
+              <PieChartIcon className="w-4 h-4 text-emerald-500 shrink-0" />
+              <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
+                Asset Allocation
+              </h3>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {selectedCategory === 'Digital Gold' || selectedCategory === 'Digital Silver'
+                ? 'By Provider'
+                : 'By Amount Invested'}
+            </span>
+          </div>
+
+          {allocationData.slices.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center py-10 text-center">
+              <PieChartIcon className="w-8 h-8 text-slate-400 dark:text-slate-600 mb-2" />
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                No active holdings to allocate in {selectedCategory}.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="h-[180px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={allocationData.slices}
+                      dataKey="investedAmount"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={52}
+                      outerRadius={76}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
+                      {allocationData.slices.map((slice) => (
+                        <Cell key={slice.name} fill={slice.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f131d',
+                        borderColor: '#1e293b',
+                        borderRadius: '12px',
+                        fontSize: '12px',
+                        color: '#f8fafc',
+                      }}
+                      formatter={(val, name) => [formatCurrency(Number(val) || 0), String(name)]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="space-y-2.5 max-h-[210px] overflow-y-auto pr-1">
+                {allocationData.slices.map((slice) => (
+                  <div
+                    key={slice.name}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50/80 dark:bg-[#10141e] border border-slate-200/70 dark:border-slate-800/80 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: slice.color }}
+                      />
+                      <div className="min-w-0">
+                        <span className="block font-bold text-slate-900 dark:text-white truncate">
+                          {slice.name}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                          {slice.holdingCount} holding{slice.holdingCount !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="block font-bold text-slate-900 dark:text-white tabular-nums">
+                        {formatCurrency(slice.investedAmount)}
+                      </span>
+                      <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                        {slice.sharePercent.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* 6. Top Holdings Section */}
+      <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
+          <div>
+            <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
+              Top Holdings
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-0 font-medium">
+              Largest holdings by amount invested ({selectedCategory})
+            </p>
+          </div>
+          {categoryActiveHoldings.length > 0 && (
+            <button
+              type="button"
+              onClick={() => navigateTo('portfolio')}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+            >
+              View All ({categoryActiveHoldings.length})
             </button>
           )}
         </div>
 
-        {recentInvestments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <span className="text-3xl mb-3">📭</span>
-            <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-white mb-1">No investments yet</h4>
-            <p className="font-sans text-xs text-slate-405 dark:text-slate-500 max-w-xs mb-4 font-medium">
-              Start tracking your investments by adding your first investment.
-            </p>
-            <button
-              onClick={() => setIsAssetModalOpen(true)}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-sans font-semibold text-sm shadow-md shadow-indigo-600/10 cursor-pointer active:scale-95"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>+ Add Investment</span>
-            </button>
+        {topHoldings.length === 0 ? (
+          <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
+            No active holdings found in {selectedCategory}.
           </div>
         ) : (
           <>
-            {/* Desktop Table View */}
+            {/* Desktop Table */}
             <div className="hidden md:block overflow-x-auto w-full">
-              <table className="w-full border-collapse text-left text-xs font-sans font-medium">
-                <thead className="bg-slate-50/50 dark:bg-slate-900/40 text-slate-450 dark:text-slate-500 text-[10px] font-sans font-semibold uppercase tracking-wider border-b border-slate-150 dark:border-slate-855">
+              <table className="w-full text-left border-collapse text-xs font-table">
+                <thead className="bg-slate-50/70 dark:bg-[#10141e] text-slate-500 dark:text-slate-400 text-[10px] font-semibold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800/80">
                   <tr>
-                    <th className="px-4 py-3">Name</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Platform</th>
-                    <th className="px-4 py-3 text-right">Quantity</th>
-                    <th className="px-4 py-3 text-right">Invested Amount</th>
-                    <th className="px-4 py-3 text-center">Date</th>
-                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3">Asset</th>
+                    <th className="px-3 py-3">Symbol</th>
+                    <th className="px-3 py-3">Type</th>
+                    <th className="px-3 py-3 text-right">Qty</th>
+                    <th className="px-3 py-3 text-right">Avg Buy Price</th>
+                    <th className="px-4 py-3 text-right">Amount Invested</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-150 dark:divide-slate-850 font-sans font-medium">
-                  {recentInvestments.map(inv => {
-                    const displayType = REVERSE_TYPE_MAPPING[inv.category] || REVERSE_TYPE_MAPPING[inv.assetType] || 'Other';
-                    const broker = inv.broker === 'Other' && inv.customBroker ? inv.customBroker : (inv.broker || 'Other');
-                    const status = getInvestmentStatus(inv);
+                <tbody className="divide-y divide-slate-150 dark:divide-slate-800/70 font-medium">
+                  {topHoldings.map((h) => {
+                    const isUS = isUSStockHolding(h);
+
                     return (
                       <tr
-                        key={inv.id}
-                        className="hover:bg-slate-55/50 dark:hover:bg-slate-800/15 transition-colors animate-fade-in"
+                        key={h.holdingKey}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-colors"
                       >
-                        <td className="px-4 py-3.5 font-sans font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            <AssetLogo
-                              asset={inv}
-                              size="sm"
-                            />
-                            <div className="flex flex-col">
-                              <div className="flex items-center gap-1.5">
-                                <span>{inv.assetName}</span>
-                                {inv.isDemo && (
-                                  <span className="text-[9px] font-sans font-bold bg-amber-500/10 text-amber-500 px-1.5 py-0.5 rounded">
-                                    DEMO
-                                  </span>
-                                )}
-                              </div>
-                              {inv.symbol && (
-                                <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono font-normal">
-                                  {inv.symbol}
-                                </span>
-                              )}
-                            </div>
+                        <td className="px-4 py-3 font-display font-semibold text-slate-900 dark:text-white max-w-[240px]">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <AssetLogo asset={h} size="md" />
+                            <span className="truncate">{h.assetName}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-sans font-semibold ${getAssetTypeBadgeStyle(displayType)}`}>
-                            {displayType}
+                        <td className="px-3 py-3 font-table text-[11px] text-slate-500 dark:text-slate-400">
+                          {h.symbol || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${getAssetTypeBadgeStyle(h.displayType)}`}
+                          >
+                            {isUS ? 'US Stock' : h.displayType}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-sans font-semibold ${getBrokerBadgeStyle(broker)}`}>
-                            {broker}
-                          </span>
+                        <td className="px-3 py-3 text-right font-semibold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                          {formatQuantityWithUnit(
+                            h.currentQuantity,
+                            h.category,
+                            h.primaryInvestment?.weightUnit
+                          )}
                         </td>
-                        <td className="px-4 py-3.5 text-right text-slate-700 dark:text-slate-350 whitespace-nowrap font-sans font-medium">
-                          {isCommodityCategory(inv.category || inv.assetType) ? `${inv.weightGrams ?? inv.quantity} ${inv.weightUnit || 'g'}` : inv.quantity}
+                        <td className="px-3 py-3 text-right text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                          {formatCurrency(h.averageBuyPrice || 0)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-display font-bold text-indigo-650 dark:text-indigo-400 whitespace-nowrap">
-                          {formatCurrency(inv.investedAmount)}
-                        </td>
-                        <td className="px-4 py-3.5 text-center text-[11px] font-sans font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          {inv.buyDate || inv.purchaseDate || '—'}
-                        </td>
-                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                          {renderStatusBadge(status)}
+                        <td className="px-4 py-3 text-right font-display font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                          {formatCurrency(h.investedAmount)}
                         </td>
                       </tr>
                     );
@@ -385,53 +600,59 @@ export const Dashboard: React.FC = () => {
               </table>
             </div>
 
-            {/* Mobile Card List View */}
-            <div className="md:hidden space-y-4 font-sans font-medium">
-              {recentInvestments.map(inv => {
-                const displayType = REVERSE_TYPE_MAPPING[inv.category] || REVERSE_TYPE_MAPPING[inv.assetType] || 'Other';
-                const broker = inv.broker === 'Other' && inv.customBroker ? inv.customBroker : (inv.broker || 'Other');
-                const status = getInvestmentStatus(inv);
+            {/* Mobile Top Holdings Cards */}
+            <div className="md:hidden space-y-3">
+              {topHoldings.map((h) => {
+                const isUS = isUSStockHolding(h);
+
                 return (
                   <div
-                    key={inv.id}
-                    className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 space-y-2.5 font-sans font-medium text-[11px]"
+                    key={h.holdingKey}
+                    className="rounded-xl bg-slate-50/70 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5"
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="flex items-center gap-2.5">
-                        <AssetLogo
-                          asset={inv}
-                          size="sm"
-                        />
-                        <div>
-                          <h4 className="text-xs font-sans font-semibold text-slate-900 dark:text-white m-0">
-                            {inv.assetName}
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <AssetLogo asset={h} size="md" />
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-slate-900 dark:text-white m-0 truncate">
+                            {h.assetName}
                           </h4>
-                          <span className="block text-[10px] text-slate-405 dark:text-slate-550 mt-0.5">{inv.buyDate}</span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                            {h.symbol || h.displayType}
+                          </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {renderStatusBadge(status)}
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-sans font-semibold ${getAssetTypeBadgeStyle(displayType)}`}>
-                          {displayType}
-                        </span>
-                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${getAssetTypeBadgeStyle(h.displayType)}`}
+                      >
+                        {isUS ? 'US Stock' : h.displayType}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-105 dark:border-slate-800 text-[10px]">
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 text-[11px]">
                       <div>
-                        <span className="block text-[8px] uppercase tracking-wider text-slate-450 mb-0.5 font-sans font-medium">Platform</span>
-                        <span className="font-sans font-semibold text-slate-850 dark:text-slate-200">{broker}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[8px] uppercase tracking-wider text-slate-450 mb-0.5 font-sans font-medium">
-                          {isCommodityCategory(inv.category || inv.assetType) ? 'Weight' : 'Quantity'}
+                        <span className="block text-[9px] uppercase text-slate-400 font-bold">
+                          Amount Invested
                         </span>
-                        <span className="font-sans font-semibold text-slate-855 dark:text-slate-200">
-                          {isCommodityCategory(inv.category || inv.assetType) ? `${inv.weightGrams ?? inv.quantity} ${inv.weightUnit || 'g'}` : inv.quantity}
+                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                          {formatCurrency(h.investedAmount)}
                         </span>
                       </div>
-                      <div>
-                        <span className="block text-[8px] uppercase tracking-wider text-slate-450 mb-0.5 font-sans font-medium">Invested</span>
-                        <span className="font-display font-bold text-indigo-650 dark:text-indigo-400">{formatCurrency(inv.investedAmount)}</span>
+                      <div className="text-right">
+                        <span className="block text-[9px] uppercase text-slate-400 font-bold">
+                          Quantity
+                        </span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                          {formatQuantityWithUnit(h.currentQuantity, h.category)}
+                        </span>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="block text-[9px] uppercase text-slate-400 font-bold">
+                          Avg Purchase Price
+                        </span>
+                        <span className="text-slate-600 dark:text-slate-300 font-medium tabular-nums">
+                          {formatCurrency(h.averageBuyPrice || 0)}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -440,193 +661,155 @@ export const Dashboard: React.FC = () => {
             </div>
           </>
         )}
-      </div>
+      </section>
 
-      {/* Money Tracker Section */}
-      <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-6 shadow-sm hover:shadow-md hover:border-slate-300 dark:hover:border-slate-800 transition-all duration-300">
-        <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-855 pb-2">
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white m-0 flex items-center gap-1.5">
-            <span>💸 Money Tracker</span>
-          </h3>
-          <button
-            onClick={() => navigateTo('money-tracker')}
-            className="flex items-center gap-1 px-3 py-1.5 text-[10px] font-sans font-semibold text-indigo-650 dark:text-indigo-400 bg-indigo-500/5 hover:bg-indigo-500/10 border border-indigo-500/10 hover:border-indigo-500/20 rounded-lg transition-all cursor-pointer whitespace-nowrap active:scale-95"
-          >
-            View Money Tracker →
-          </button>
-        </div>
-
-        {/* Dual grid for Receive and Give */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Section 1: Money to Receive */}
-          <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
+      {/* 9. Recent Transactions Section */}
+      <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-emerald-500 shrink-0" />
             <div>
-              <span className="block text-[10px] font-sans font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">💰 To Receive</span>
-              <span className="font-display text-xl font-bold text-slate-900 dark:text-white block">
-                {formatCurrency(totalToReceive)}
-              </span>
-              <span className="font-sans text-[10px] text-slate-405 dark:text-slate-500 font-medium block mt-1">
-                {pendingReceiveCount > 0
-                  ? `${pendingReceiveCount} ${pendingReceiveCount === 1 ? 'person owes you' : 'people owe you'}`
-                  : '0 people owe you'
-                }
-              </span>
-            </div>
-            <div className="p-2 rounded-lg bg-emerald-500/5 text-emerald-500">
-              <ArrowDownRight className="h-4 w-4" />
+              <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
+                Recent Transactions
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-0 font-medium">
+                Latest recorded purchases and sales ({selectedCategory})
+              </p>
             </div>
           </div>
-
-          {/* Section 2: Money to Give */}
-          <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <span className="block text-[10px] font-sans font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">💸 To Give</span>
-              <span className="font-display text-xl font-bold text-slate-900 dark:text-white block">
-                {formatCurrency(totalToGive)}
-              </span>
-              <span className="font-sans text-[10px] text-slate-405 dark:text-slate-500 font-medium block mt-1">
-                {pendingGiveCount > 0
-                  ? `${pendingGiveCount} pending ${pendingGiveCount === 1 ? 'payment' : 'payments'}`
-                  : '0 pending payments'
-                }
-              </span>
-            </div>
-            <div className="p-2 rounded-lg bg-rose-500/5 text-rose-500">
-              <ArrowUpRight className="h-4 w-4" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Dividend Summary Section */}
-      <div
-        onClick={() => navigateTo('dividends')}
-        className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-6 shadow-sm hover:shadow-md hover:border-slate-300 dark:hover:border-slate-800 transition-all duration-300 cursor-pointer"
-      >
-        <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-855 pb-2">
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white m-0 flex items-center gap-1.5">
-            <span>💵 DIVIDEND INCOME</span>
-          </h3>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              navigateTo('dividends');
-            }}
-            className="flex items-center gap-1 px-3 py-1.5 text-[10px] font-sans font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 hover:bg-emerald-500/10 border border-emerald-500/10 hover:border-emerald-500/20 rounded-lg transition-all cursor-pointer whitespace-nowrap active:scale-95"
-          >
-            View Dividends Tracker →
-          </button>
+          {recentTransactions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => navigateTo('investments')}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+            >
+              Manage All
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Total Received */}
-          <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <span className="block text-[10px] font-sans font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
-                Total Net Dividends
-              </span>
-              <span className="font-display text-xl font-bold text-[#10b981] dark:text-[#36E6B4] block">
-                {formatCurrency(totalDividendIncome)}
-              </span>
-              <span className="font-sans text-[10px] text-slate-405 dark:text-slate-500 font-medium block mt-1">
-                Lifetime net dividend payouts
-              </span>
-            </div>
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
-              <DollarSign className="h-4 w-4" />
-            </div>
-          </div>
-
-          {/* This Month */}
-          <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <span className="block text-[10px] font-sans font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
-                This Month
-              </span>
-              <span className="font-display text-xl font-bold text-[#f59e0b] dark:text-[#FFC94A] block">
-                {formatCurrency(monthlyDividendIncome)}
-              </span>
-              <span className="font-sans text-[10px] text-slate-405 dark:text-slate-500 font-medium block mt-1">
-                Payouts in current month
-              </span>
-            </div>
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400">
-              <Calendar className="h-4 w-4" />
-            </div>
-          </div>
-
-          {/* Upcoming */}
-          <div className="bg-slate-50/50 dark:bg-slate-900/10 border border-slate-150 dark:border-slate-855 rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <span className="block text-[10px] font-sans font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
-                Upcoming Declared
-              </span>
-              <span className="font-display text-xl font-bold text-[#8b5cf6] dark:text-[#B77CFF] block">
-                {formatCurrency(upcomingDividendIncome)}
-              </span>
-              <span className="font-sans text-[10px] text-slate-405 dark:text-slate-500 font-medium block mt-1">
-                Declared & pending credit
-              </span>
-            </div>
-            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400">
-              <ArrowUpRight className="h-4 w-4" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Platform Breakdown Section */}
-      <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-6 shadow-sm hover:shadow-md hover:border-slate-300 dark:hover:border-slate-800 transition-all duration-300">
-        <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-855 pb-2">
-          <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white m-0 flex items-center gap-1.5">
-            <span>📊 TOTAL AMOUNT INVESTED PER APP/PLATFORM</span>
-          </h3>
-        </div>
-
-        {platformInvestments.length === 0 ? (
-          <div className="text-center py-6 text-slate-405 dark:text-slate-500 text-xs font-sans font-medium">
-            No platform investments recorded.
+        {recentTransactions.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
+            No transactions recorded for {selectedCategory}.
           </div>
         ) : (
-          <div className="space-y-4">
-            {platformInvestments.map(platform => {
-              const percentage = totalInvestedAmount > 0 
-                ? (platform.amount / totalInvestedAmount) * 100 
-                : 0;
-              return (
-                <div key={platform.name} className="space-y-1.5">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-sans font-medium text-slate-700 dark:text-slate-300 break-words max-w-[70%]">
-                      {platform.name}
-                    </span>
-                    <span className="font-display font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                      {formatCurrency(platform.amount)}
-                    </span>
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto w-full">
+              <table className="w-full text-left border-collapse text-xs font-table">
+                <thead className="bg-slate-50/70 dark:bg-[#10141e] text-slate-500 dark:text-slate-400 text-[10px] font-semibold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800/80">
+                  <tr>
+                    <th className="px-4 py-3">Asset</th>
+                    <th className="px-3 py-3">Type</th>
+                    <th className="px-3 py-3 text-right">Quantity</th>
+                    <th className="px-3 py-3 text-right">Price</th>
+                    <th className="px-3 py-3">Date</th>
+                    <th className="px-4 py-3">Broker</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-150 dark:divide-slate-800/70 font-medium">
+                  {recentTransactions.map((tx) => (
+                    <tr
+                      key={tx.id}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-display font-semibold text-slate-900 dark:text-white max-w-[220px]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <AssetLogo asset={tx.assetObj} size="md" />
+                          <div className="min-w-0">
+                            <span className="block truncate">{tx.assetName}</span>
+                            {tx.reference && (
+                              <span className="block text-[10px] font-mono text-slate-400 truncate">
+                                Ref: {tx.reference}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span
+                          className={`px-2 py-0.5 rounded font-extrabold text-[9px] ${tx.type === 'BUY'
+                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                            : tx.type === 'SELL'
+                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                              : 'bg-slate-500/10 text-slate-500 dark:text-slate-300 border border-slate-500/20'
+                            }`}
+                        >
+                          {tx.type}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-right font-bold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                        {formatQuantityWithUnit(
+                          tx.quantity || 0,
+                          tx.category,
+                          tx.assetObj?.weightUnit
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                        {formatCurrency(tx.price || 0)}
+                      </td>
+                      <td className="px-3 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {tx.date || '—'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <PlatformBadge name={tx.broker} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Transaction Cards */}
+            <div className="md:hidden space-y-2.5">
+              {recentTransactions.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="rounded-xl bg-slate-50/70 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AssetLogo asset={tx.assetObj} size="md" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded font-extrabold text-[9px] ${tx.type === 'BUY'
+                            ? 'bg-emerald-500/10 text-emerald-500'
+                            : tx.type === 'SELL'
+                              ? 'bg-rose-500/10 text-rose-500'
+                              : 'bg-slate-500/10 text-slate-400'
+                            }`}
+                        >
+                          {tx.type}
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {tx.assetName}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 m-0 mt-0.5">
+                        {tx.date || '—'} · {tx.broker}
+                      </p>
+                    </div>
                   </div>
-                  {/* Progress bar */}
-                  <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                    <div 
-                      className="bg-indigo-600 dark:bg-indigo-500 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${percentage}%` }}
-                    />
+
+                  <div className="text-right shrink-0">
+                    <span className="block text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                      {tx.quantity?.toLocaleString('en-IN', { maximumFractionDigits: 4 }) || 0} qty
+                    </span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      @ {formatCurrency(tx.price || 0)}
+                    </span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          </>
         )}
-      </div>
+      </section>
 
-      {/* Investment Modal */}
+      {/* Add Investment Modal */}
       <InvestmentModal
         isOpen={isAssetModalOpen}
         onClose={() => setIsAssetModalOpen(false)}
-      />
-
-      {/* Money Modal */}
-      <MoneyModal
-        isOpen={isMoneyModalOpen}
-        onClose={() => setIsMoneyModalOpen(false)}
       />
     </div>
   );

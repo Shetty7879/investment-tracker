@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { ShieldAlert, Download, Upload, Trash2, Settings as SettingsIcon, RefreshCw } from 'lucide-react';
 import { SwitchMode } from '../components/ui/switch-mode';
+import { supabase } from '../utils/supabase';
 
 export const Settings: React.FC = () => {
   const {
@@ -22,12 +23,10 @@ export const Settings: React.FC = () => {
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    import('../utils/supabase').then(({ supabase }) => {
-      supabase.auth.getUser().then(({ data }) => {
-        if (data?.user) {
-          setUserEmail(data.user.email || 'Authenticated User');
-        }
-      });
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user) {
+        setUserEmail(data.user.email || 'Authenticated User');
+      }
     });
   }, []);
 
@@ -357,7 +356,7 @@ export const Settings: React.FC = () => {
             <button
               onClick={() => {
                 if (window.confirm('Are you sure you want to log out?')) {
-                  import('../utils/supabase').then(({ supabase }) => supabase.auth.signOut());
+                  supabase.auth.signOut();
                 }
               }}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-500/10 hover:bg-red-50 dark:hover:bg-red-500/5 text-red-650 dark:text-red-450 font-semibold text-xs transition-all cursor-pointer"

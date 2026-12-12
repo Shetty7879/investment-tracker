@@ -146,74 +146,7 @@ export const Reports: React.FC = () => {
     return getPortfolioValuation(filteredInvs, filteredTxs, marketPrices, ownerFilter);
   }, [filteredInvs, filteredTxs, marketPrices, ownerFilter]);
 
-  /*
-    if (h.category === 'IPOs' || h.assetType === 'IPOs') {
-      const status = h.ipoAllotmentStatus || 'Applied';
-      const isAllotted = status === 'Allotted' || status === 'Partially Allotted' || status === 'Listed' || status === 'Sold';
-      if (!isAllotted) return;
-    }
-
-    const cat = normalizeAssetClass(h.category || h.assetType);
-    if (!['Stocks', 'Mutual Funds', 'ETFs', 'Gold', 'Silver', 'Platinum'].includes(cat)) return;
-    const parentTxs = filteredTxs.filter(t => t.investmentId === h.id);
-    const valResult = calculateHoldingMarketValue(h, parentTxs, marketPrices);
-    const val = valResult.marketValue ?? 0;
-    if (val > 0) {
-      allocationMap[cat] = (allocationMap[cat] || 0) + val;
-    }
-  */
-
-
-
-
-
-
-
   const pieData = portfolioValSummary.allocations;
-  /*
-    .map(name => {
-      const value = allocationMap[name] || 0;
-      const pct = totalAllocationValue > 0 ? (value / totalAllocationValue) * 100 : 0;
-      return {
-        name,
-        value: Math.round(value * 100) / 100,
-        percentage: pct
-      };
-    })
-    .filter(item => DESIRED_ORDER.includes(item.name) || item.value > 0)
-    .sort((a, b) => {
-      const order = ['Stocks', 'Mutual Funds', 'ETFs', 'Gold', 'Silver', 'Platinum'];
-      const idxA = order.indexOf(a.name);
-      const idxB = order.indexOf(b.name);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return b.value - a.value;
-    }); */
-
-  // Diagnostic Table Debug Output (Requirement 13)
-  React.useEffect(() => {
-    console.log('========== DIAGNOSTIC PORTFOLIO VALUATION TABLE ==========');
-    portfolioValSummary.holdingsValuation.forEach(hv => {
-      console.log(
-        `Asset Name: ${hv.assetName} | Type: ${hv.assetType} | Qty: ${hv.quantity} | Ticker/ISIN: ${hv.yahooSymbol || hv.symbol || 'N/A'} | Price: ₹${hv.currentPrice ?? 'N/A'} | Source: ${hv.valuationSource} | Market Value: ₹${hv.marketValue ?? 'UNPRICED'} | Status: ${hv.isValued ? 'VALUED' : 'UNVALUED'}`
-      );
-    });
-
-    console.log('========== ASSET CLASS TOTALS ==========');
-    console.log(`STOCKS TOTAL: ₹${(portfolioValSummary.assetClassTotals['Stocks'] || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-    console.log(`MUTUAL FUNDS TOTAL: ₹${(portfolioValSummary.assetClassTotals['Mutual Funds'] || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-    console.log(`ETF TOTAL: ₹${(portfolioValSummary.assetClassTotals['ETFs'] || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-    console.log(`GOLD TOTAL: ₹${(portfolioValSummary.assetClassTotals['Gold'] || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-    console.log(`SILVER TOTAL: ₹${(portfolioValSummary.assetClassTotals['Silver'] || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-    console.log(`PLATINUM TOTAL: ₹${(portfolioValSummary.assetClassTotals['Platinum'] || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-    console.log(`TOTAL PORTFOLIO: ₹${portfolioValSummary.totalMarketValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
-
-    console.log('========== ALLOCATION ==========');
-    portfolioValSummary.allocations.forEach(item => {
-      console.log(`${item.name}: ${item.percentage.toFixed(1)}% (₹${item.value.toLocaleString('en-IN')})`);
-    });
-  }, [portfolioValSummary]);
 
   const ASSET_COLORS: Record<string, string> = {
     'Stocks': '#6366f1',
@@ -552,7 +485,7 @@ export const Reports: React.FC = () => {
         <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full truncate">
           <div>
             <span className="block text-[10px] uppercase font-bold tracking-wider text-slate-400">CURRENT VALUATION</span>
-            
+
             <span className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 block">
               {formatCurrency(portfolioValSummary.totalMarketValue)}
             </span>
@@ -581,53 +514,53 @@ export const Reports: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-6 my-auto py-4">
             {/* Left side: Donut chart */}
             <div className="h-56 w-full flex items-center justify-center">
-            {pieData.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">No active holdings to display allocation.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={68}
-                    outerRadius={100}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={ASSET_COLORS[entry.name] || DEFAULT_COLOR}
-                        stroke="#0d0f17"
-                        strokeWidth={1.5}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomPieTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+              {pieData.length === 0 ? (
+                <p className="text-xs text-slate-400 dark:text-slate-500">No active holdings to display allocation.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={68}
+                      outerRadius={100}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {pieData.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={ASSET_COLORS[entry.name] || DEFAULT_COLOR}
+                          stroke="#0d0f17"
+                          strokeWidth={1.5}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomPieTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
 
-          {/* Color Legend */}
+            {/* Color Legend */}
             <div className="flex flex-col gap-2.5 w-full justify-center">
-            {pieData.map(entry => (
-              <div key={entry.name} className="flex items-center justify-between text-sm py-0.5">
-                <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                  <span
-                    className="h-3 w-3 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: ASSET_COLORS[entry.name] || DEFAULT_COLOR }}
-                  />
-                  <span className="whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">{entry.name}</span>
+              {pieData.map(entry => (
+                <div key={entry.name} className="flex items-center justify-between text-sm py-0.5">
+                  <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                    <span
+                      className="h-3 w-3 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: ASSET_COLORS[entry.name] || DEFAULT_COLOR }}
+                    />
+                    <span className="whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">{entry.name}</span>
+                  </div>
+                  <span className="text-slate-900 dark:text-white font-bold text-sm flex-shrink-0 min-w-[55px] text-right">
+                    {entry.percentage.toFixed(1)}%
+                  </span>
                 </div>
-                <span className="text-slate-900 dark:text-white font-bold text-sm flex-shrink-0 min-w-[55px] text-right">
-                  {entry.percentage.toFixed(1)}%
-                </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
         </div>
 
         {/* Monthly investments history bar chart */}
@@ -917,7 +850,9 @@ export const Reports: React.FC = () => {
                               symbol={parent?.symbol}
                               assetType={category}
                               logoUrl={parent?.logoUrl || parent?.logo_url}
-                              size="sm"
+                              isin={parent?.isin}
+                              exchange={parent?.exchange}
+                              size="md"
                             />
                             <span>{title}</span>
                           </div>

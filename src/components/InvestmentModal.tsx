@@ -1,11 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../contexts/AppContext';
 import type { Investment, AssetType, BrokerType } from '../types';
-import { X } from 'lucide-react';
+import { X, RefreshCw } from 'lucide-react';
 import { Stepper } from './stepper';
 import { DatePickerField } from './calendar-9';
 import { AssetLogo } from './AssetLogo';
+import {
+  resolveCompanyLogo,
+  refreshCompanyLogo,
+  saveCompanyLogo,
+  searchKnownCompanies,
+  type KnownCompanySuggestion,
+} from '../services/companyLogoService';
 
 interface InvestmentModalProps {
   isOpen: boolean;
@@ -45,7 +52,7 @@ const VALID_TYPES = [
   'Stock', 'ETF', 'Mutual Fund', 'IPO', 'Digital Gold',
   'Digital Silver', 'Digital Platinum', 'Crypto', 'Fixed Deposit', 'Bond', 'Other'
 ];
-const VALID_BROKERS: BrokerType[] = ['Dhan', 'Lemon', 'Univest', 'PhonePe', 'FamPay', 'Groww', 'Bank', 'Other'];
+const VALID_BROKERS: BrokerType[] = ['Dhan', 'Lemon', 'Univest', 'PhonePe', 'Google Pay', 'Paytm', 'FamPay', 'Groww', 'Bank', 'Other'];
 
 const ALLOTMENT_STATUSES = ['Applied', 'Allotted', 'Not Allotted'] as const;
 type AllotmentStatusType = typeof ALLOTMENT_STATUSES[number];
@@ -105,6 +112,8 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   const [manuallyEnteredInvestedAmount, setManuallyEnteredInvestedAmount] = useState('');
   const [manuallyEnteredCurrentValue, setManuallyEnteredCurrentValue] = useState('');
   const [weightUnit, setWeightUnit] = useState<'g' | 'mg'>('g');
+  const [commodityCharges, setCommodityCharges] = useState('0');
+  const [commodityReference, setCommodityReference] = useState('');
 
   // ── Fixed Deposit-specific fields ─────────────────────────────────
   const [fdPrincipalAmount, setFdPrincipalAmount] = useState('');
@@ -224,8 +233,63 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   // ── UI state ───────────────────────────────────────────────────────
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isRefreshingLogo, setIsRefreshingLogo] = useState(false);
 
   const isIPO = type === 'IPO';
+
+  const companySuggestions = useMemo(() => {
+    if (investmentToEdit) return [];
+    return searchKnownCompanies(name, type, 6);
+  }, [name, type, investmentToEdit]);
+
+  const liveLogoPreview = useMemo(() => {
+    const providerName = broker === 'Other' ? customBroker.trim() : broker;
+    return resolveCompanyLogo({
+      name,
+      symbol,
+      isin,
+      exchange,
+      assetType: TYPE_MAPPING[type] || type,
+      provider: providerName,
+      broker,
+      customBroker: customBroker.trim() || undefined,
+      logoUrl: logoUrl.trim() || undefined,
+    });
+  }, [name, symbol, isin, exchange, type, broker, customBroker, logoUrl]);
+
+  const handleSelectSuggestion = (item: KnownCompanySuggestion) => {
+    setName(item.name);
+    if (item.symbol) setSymbol(item.symbol);
+    if (item.isin) setIsin(item.isin);
+    if (item.exchange) setExchange(item.exchange);
+    const resolved = resolveCompanyLogo({
+      name: item.name,
+      symbol: item.symbol,
+      isin: item.isin,
+      exchange: item.exchange,
+      assetType: item.assetType || TYPE_MAPPING[type] || type,
+    });
+    setLogoUrl(resolved.url || '');
+    setShowSuggestions(false);
+  };
+
+  const handleRefreshLogo = async () => {
+    if (!name.trim() && !symbol.trim() && !isin.trim()) return;
+    setIsRefreshingLogo(true);
+    try {
+      const refreshed = await refreshCompanyLogo({
+        name,
+        symbol,
+        isin,
+        exchange,
+        assetType: TYPE_MAPPING[type] || type,
+      });
+      setLogoUrl(refreshed.url || '');
+    } finally {
+      setIsRefreshingLogo(false);
+    }
+  };
 
   // ── Pre-fill / reset on open ───────────────────────────────────────
   useEffect(() => {
@@ -338,6 +402,8 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           setManuallyEnteredInvestedAmount(investmentToEdit.investedAmount ? investmentToEdit.investedAmount.toString() : '');
           setManuallyEnteredCurrentValue(investmentToEdit.currentValue ? investmentToEdit.currentValue.toString() : '');
           setWeightUnit((investmentToEdit as any).weightUnit || 'g');
+          setCommodityCharges((investmentToEdit.charges ?? 0).toString());
+          setCommodityReference('');
           
           setFdPrincipalAmount('');
           setFdInterestRate('');
@@ -355,6 +421,8 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           setManuallyEnteredInvestedAmount('');
           setManuallyEnteredCurrentValue('');
           setWeightUnit('g');
+      setCommodityCharges('0');
+      setCommodityReference('');
           
           setFdPrincipalAmount(investmentToEdit.investedAmount ? investmentToEdit.investedAmount.toString() : (investmentToEdit.buyPrice ? investmentToEdit.buyPrice.toString() : ''));
           setFdInterestRate(investmentToEdit.interestRate ? investmentToEdit.interestRate.toString() : '');
@@ -400,6 +468,8 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
       setBuyDate(new Date().toISOString().split('T')[0]);
       setNotes('');
       setWeightUnit('g');
+      setCommodityCharges('0');
+      setCommodityReference('');
       setFdPrincipalAmount('');
       setFdInterestRate('');
       setFdTenureYears('0');
@@ -591,6 +661,35 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
     setIsSubmitting(true);
     const category = TYPE_MAPPING[type] || 'Other';
 
+    const effectiveProvider = broker === 'Other' ? customBroker.trim() : broker;
+    const resolvedLogo =
+      logoUrl.trim() ||
+      resolveCompanyLogo({
+        name: name.trim(),
+        symbol: symbol.trim() || undefined,
+        isin: isin.trim() || undefined,
+        exchange: exchange || 'NSE',
+        assetType: category,
+        provider: effectiveProvider,
+        broker,
+        customBroker: customBroker.trim() || undefined,
+      }).url ||
+      undefined;
+
+    if (resolvedLogo) {
+      saveCompanyLogo(
+        {
+          name: name.trim(),
+          symbol: symbol.trim() || undefined,
+          isin: isin.trim() || undefined,
+          exchange: exchange || 'NSE',
+          assetType: category,
+          provider: effectiveProvider,
+        },
+        resolvedLogo
+      );
+    }
+
     let payload: Omit<Investment, 'id'>;
 
     if (isIPO) {
@@ -605,10 +704,10 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
 
       payload = {
         assetName: name.trim(),
-        symbol: symbol.trim() || undefined,
-        isin: isin.trim() || undefined,
-        exchange: exchange || 'NSE',
-        logoUrl: logoUrl.trim() || undefined,
+        symbol: symbol.trim() || liveLogoPreview.matchedSymbol || undefined,
+        isin: isin.trim() || liveLogoPreview.matchedIsin || undefined,
+        exchange: exchange || liveLogoPreview.matchedExchange || 'NSE',
+        logoUrl: resolvedLogo,
         category,
         assetType: category,
         broker,
@@ -658,10 +757,10 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
 
       payload = {
         assetName: name.trim(),
-        symbol: symbol.trim() || undefined,
-        isin: isin.trim() || undefined,
-        exchange: exchange || 'NSE',
-        logoUrl: logoUrl.trim() || undefined,
+        symbol: symbol.trim() || liveLogoPreview.matchedSymbol || undefined,
+        isin: isin.trim() || liveLogoPreview.matchedIsin || undefined,
+        exchange: exchange || liveLogoPreview.matchedExchange || 'NSE',
+        logoUrl: resolvedLogo,
         category,
         assetType: category,
         broker,
@@ -671,7 +770,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         purchaseDate: buyDate,
         notes: notes.trim() || undefined,
         owner: 'Me',
-        charges: 0,
+        charges: isCommodity ? Math.max(0, parseFloat(commodityCharges) || 0) : 0,
         isDemo: false,
         customAssetType: type === 'Other' ? customType.trim() : undefined,
         customBroker: broker === 'Other' ? customBroker.trim() : undefined,
@@ -682,8 +781,11 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           buyPricePerGram: priceNum,
           currentPricePerGram: currentPricePerGram ? parseFloat(currentPricePerGram) : undefined,
           currentPrice: currentPricePerGram ? parseFloat(currentPricePerGram) : undefined,
-          investedAmount: manuallyEnteredInvestedAmount ? parseFloat(manuallyEnteredInvestedAmount) : undefined,
+          investedAmount: manuallyEnteredInvestedAmount
+            ? parseFloat(manuallyEnteredInvestedAmount)
+            : (!isNaN(qtyNum) && !isNaN(priceNum) ? qtyNum * priceNum : undefined),
           currentValue: manuallyEnteredCurrentValue ? parseFloat(manuallyEnteredCurrentValue) : undefined,
+          reference: commodityReference.trim() || undefined,
         } : {}),
         ...(isFD ? {
           investedAmount: principalAmountNum,
@@ -757,22 +859,28 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           )}
 
           {/* ── Investment Name / IPO / Company Name ── */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
+          <div className="relative">
+            <div className="flex items-center justify-between mb-2 gap-2">
               <label className="block text-xs font-bold text-slate-405 dark:text-slate-555 uppercase tracking-wider">
                 {isIPO ? '📋 IPO / Company Name *' : type === 'Fixed Deposit' ? 'Investment / FD Name *' : type === 'Other' ? 'Asset Description / Details *' : 'Investment Name *'}
               </label>
-              <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-medium">
-                <span>Auto Logo Preview:</span>
-                <AssetLogo
-                  name={name}
-                  symbol={symbol}
-                  isin={isin}
-                  exchange={exchange}
-                  assetType={type}
-                  logoUrl={logoUrl}
-                  size="xs"
-                />
+              <div className="flex items-center gap-2 text-[10px] text-slate-400 font-medium">
+                <span>
+                  {liveLogoPreview.url
+                    ? `Matched ${liveLogoPreview.matchedSymbol || liveLogoPreview.matchedName || 'brand'} logo`
+                    : 'Initials fallback'}
+                </span>
+                {(name.trim() || symbol.trim() || isin.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshLogo()}
+                    disabled={isRefreshingLogo}
+                    title="Refresh company logo"
+                    className="p-1 rounded-md border border-slate-200 dark:border-slate-700 hover:border-emerald-500/50 text-slate-500 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${isRefreshingLogo ? 'animate-spin text-emerald-400' : ''}`} />
+                  </button>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -782,17 +890,64 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                 isin={isin}
                 exchange={exchange}
                 assetType={type}
+                provider={broker === 'Other' ? customBroker : broker}
+                broker={broker}
+                customBroker={customBroker}
                 logoUrl={logoUrl}
-                size="md"
+                size={44}
               />
-              <div className="flex-1">
+              <div className="flex-1 relative">
                 <input
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={isIPO ? 'e.g. ABC Technologies Ltd. IPO' : PLACEHOLDERS[type] || 'e.g. Reliance Industries'}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 160)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  placeholder={isIPO ? 'e.g. ABC Technologies Ltd. IPO' : PLACEHOLDERS[type] || 'e.g. HCL Technologies, Infosys, Reliance Industries'}
                   className={inputClass(errors.name)}
                 />
+
+                {/* Autocomplete Suggestions with Real Company Logos */}
+                {showSuggestions && companySuggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl border border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#121622] shadow-xl overflow-hidden max-h-60 overflow-y-auto">
+                    {companySuggestions.map((item) => (
+                      <button
+                        key={`${item.name}-${item.symbol || ''}-${item.exchange || ''}`}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectSuggestion(item);
+                        }}
+                        className="w-full px-3 py-2 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer border-b last:border-b-0 border-slate-100 dark:border-slate-800/60"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AssetLogo
+                            name={item.name}
+                            symbol={item.symbol}
+                            isin={item.isin}
+                            exchange={item.exchange}
+                            assetType={item.assetType || type}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {item.name}
+                            </span>
+                            <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                              {[item.symbol, item.exchange, item.isin].filter(Boolean).join(' · ') || item.domain}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                          Select
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
             {errors.name && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.name}</p>}
@@ -1140,18 +1295,26 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
               ) : type === 'Digital Gold' || type === 'Digital Silver' || type === 'Digital Platinum' ? (
                 // Commodity fields
                 <div className="space-y-5">
-                  {/* Row 1: Weight & Buy Price */}
+                  {/* Row 1: Weight & Buy Price per Gram */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-500 mb-2 uppercase tracking-wider">
-                        Weight *
+                        Weight ({weightUnit}) *
                       </label>
                       <div className="flex gap-2">
                         <input
                           type="number"
                           step="any"
                           value={quantity}
-                          onChange={(e) => setQuantity(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setQuantity(val);
+                            const q = parseFloat(val);
+                            const p = parseFloat(buyPrice);
+                            if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
+                              setManuallyEnteredInvestedAmount((q * p).toFixed(2));
+                            }
+                          }}
                           placeholder={weightUnit === 'mg' ? "e.g. 500" : "e.g. 1.25"}
                           className={`flex-1 ${inputClass(errors.quantity)}`}
                         />
@@ -1169,48 +1332,40 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
 
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
-                        Buy Price per {weightUnit === 'mg' ? 'Milligram' : 'Gram'} (₹) *
+                        Purchase Price per {weightUnit === 'mg' ? 'Milligram' : 'Gram'} (₹) *
                       </label>
                       <input
                         type="number"
                         step="any"
                         value={buyPrice}
-                        onChange={(e) => setBuyPrice(e.target.value)}
-                        placeholder={weightUnit === 'mg' ? "e.g. 7" : "e.g. 7000"}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBuyPrice(val);
+                          const q = parseFloat(quantity);
+                          const p = parseFloat(val);
+                          if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
+                            setManuallyEnteredInvestedAmount((q * p).toFixed(2));
+                          }
+                        }}
+                        placeholder={weightUnit === 'mg' ? "e.g. 7.5" : "e.g. 7500"}
                         className={inputClass(errors.buyPrice)}
                       />
                       {errors.buyPrice && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.buyPrice}</p>}
                     </div>
                   </div>
 
-                  {/* Row 2: Current Price */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-405 dark:text-slate-555 mb-2 uppercase tracking-wider">
-                      Current Price per {weightUnit === 'mg' ? 'Milligram' : 'Gram'} (₹) (Optional)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={currentPricePerGram}
-                      onChange={(e) => setCurrentPricePerGram(e.target.value)}
-                      placeholder={weightUnit === 'mg' ? "e.g. 7.5" : "e.g. 7500"}
-                      className={inputClass(errors.currentPricePerGram)}
-                    />
-                    {errors.currentPricePerGram && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.currentPricePerGram}</p>}
-                  </div>
-
-                  {/* Row 3: Total Invested & Current Value */}
+                  {/* Row 2: Amount Paid & Applicable Charges */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
-                        Total Invested Amount (₹) (Optional)
+                        Amount Paid (₹)
                       </label>
                       <input
                         type="number"
                         step="any"
                         value={manuallyEnteredInvestedAmount}
                         onChange={(e) => setManuallyEnteredInvestedAmount(e.target.value)}
-                        placeholder="e.g. 70000"
+                        placeholder="e.g. 9375"
                         className={inputClass(errors.manuallyEnteredInvestedAmount)}
                       />
                       {errors.manuallyEnteredInvestedAmount && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.manuallyEnteredInvestedAmount}</p>}
@@ -1218,23 +1373,39 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
 
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-555 mb-2 uppercase tracking-wider">
-                        Current Value (₹) (Optional)
+                        Charges / GST (₹) (Optional)
                       </label>
                       <input
                         type="number"
                         step="any"
-                        value={manuallyEnteredCurrentValue}
-                        onChange={(e) => setManuallyEnteredCurrentValue(e.target.value)}
-                        placeholder="e.g. 75000"
-                        className={inputClass(errors.manuallyEnteredCurrentValue)}
+                        min="0"
+                        value={commodityCharges}
+                        onChange={(e) => setCommodityCharges(e.target.value)}
+                        placeholder="e.g. 0"
+                        className={inputClass()}
                       />
-                      {errors.manuallyEnteredCurrentValue && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.manuallyEnteredCurrentValue}</p>}
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-slate-500/5 border border-slate-500/10 px-4 py-3 text-xs text-slate-500 dark:text-slate-400 font-semibold leading-relaxed">
-                    ℹ️ For weight-based commodities, values are not automatically computed. Enter the exact values you wish to store.
+                  {/* Row 3: Transaction Reference */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-405 dark:text-slate-555 mb-2 uppercase tracking-wider">
+                      Transaction Reference (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={commodityReference}
+                      onChange={(e) => setCommodityReference(e.target.value)}
+                      placeholder="e.g. UTR / PhonePe Gold Order ID"
+                      className={inputClass()}
+                    />
                   </div>
+
+                  {type === 'Digital Gold' && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 text-xs text-amber-700 dark:text-amber-300 font-semibold leading-relaxed">
+                      ✨ Digital Gold tracks remaining grams, average purchase cost per gram, and total amount invested across purchases & sales.
+                    </div>
+                  )}
                 </div>
               ) : type === 'Fixed Deposit' ? (
                 // Fixed Deposit specific inputs

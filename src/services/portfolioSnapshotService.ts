@@ -183,9 +183,7 @@ export const generatePortfolioSnapshots = (params: {
         if (parentTxsForNet.length > 0) {
           parentTxsForNet.forEach(tx => {
             if (tx.type === 'BUY') {
-              const cost = isCommodityCategory(category)
-                ? (tx.price ?? 0)
-                : getEffectiveTransactionCost(tx, inv);
+              const cost = getEffectiveTransactionCost(tx, inv);
               totalNetCashInvested += cost + (tx.charges ?? 0);
             } else if (tx.type === 'SELL') {
               const netProceeds = (tx.quantity * tx.price) - (tx.charges ?? 0);
@@ -212,9 +210,7 @@ export const generatePortfolioSnapshots = (params: {
 
         sortedTxs.forEach(tx => {
           if (tx.type === 'BUY') {
-            const cost = isCommodityCategory(category)
-              ? (tx.price ?? 0)
-              : getEffectiveTransactionCost(tx, inv);
+            const cost = getEffectiveTransactionCost(tx, inv);
             qty += tx.quantity;
             costBasis += cost + (tx.charges ?? 0);
           } else if (tx.type === 'SELL') {
@@ -341,26 +337,6 @@ export const generatePortfolioSnapshots = (params: {
     // Calculate final marketValue: if active holdings exist and any price is missing, set to null
     const finalMarketValue = activeHoldingCount > 0 && missingPriceCount > 0 ? null : (activeHoldingCount === 0 ? 0 : roundedMarket);
 
-    // Debug logging for latest snapshot (current date)
-    if (isToday) {
-      console.log(`[Portfolio Growth Debug]`);
-      console.log(`Date: ${dStr}`);
-      console.log(`Net Invested: ₹${roundedNetInvested}`);
-      console.log(`Market Value: ${finalMarketValue !== null ? `₹${finalMarketValue}` : 'null (missing price data)'}`);
-      console.log(`Holdings:`);
-      if (items.length === 0) {
-        console.log(`  No active holdings on this date.`);
-      } else {
-        items.forEach(item => {
-          if (item.price !== null) {
-            console.log(`  ${item.symbol || item.assetName} | Qty: ${item.quantity} | Price: ₹${item.price} | Value: ₹${item.marketValue}`);
-          } else {
-            console.log(`  ${item.symbol || item.assetName} | Qty: ${item.quantity} | EXCLUDED (Historical price unavailable)`);
-          }
-        });
-      }
-    }
-
     snapshots.push({
       date: dStr,
       displayDate: formatSnapshotDate(dStr),
@@ -378,9 +354,7 @@ export const generatePortfolioSnapshots = (params: {
     const currentTotalInvested = calculateTotalInvested(filteredInvs, filteredTxs);
 
     if (Math.abs(finalSnap.investedCapital - currentTotalInvested) > 1) {
-      console.warn(
-        `[Transaction Reconciliation Warning] Snapshot final invested capital (${finalSnap.investedCapital}) != calculateTotalInvested (${currentTotalInvested})`
-      );
+      console.warn('[Transaction Reconciliation Warning] Snapshot final invested capital differs from calculateTotalInvested.');
     }
   }
 

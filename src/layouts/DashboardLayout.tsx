@@ -12,8 +12,7 @@ import {
   Coins,
   Wallet,
   Menu,
-  X,
-  DollarSign
+  X
 } from 'lucide-react';
 import { EditProfile } from '../components/ui/edit-profile';
 import { SwitchMode } from '../components/ui/switch-mode';
@@ -37,7 +36,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
     { id: 'dashboard', name: '📊 Dashboard', icon: LayoutDashboard },
     { id: 'investments', name: '📈 Investments', icon: Briefcase },
     { id: 'portfolio', name: '💼 Portfolio', icon: Wallet },
-    { id: 'dividends', name: '💰 Dividends', icon: DollarSign },
     { id: 'monthly', name: '🗓️ Monthly', icon: Calendar },
     { id: 'goals', name: '🎯 Goals', icon: Target },
     { id: 'reports', name: '📑 Reports', icon: BarChart3 },
@@ -49,8 +47,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
   const pageHeaders: Record<string, string> = {
     dashboard: '📊 Dashboard',
     investments: '📈 Investments Portfolio',
-    portfolio: '💼 Portfolio',
-    dividends: '💵 Dividend Income Tracker',
+    portfolio: '💼 My Portfolio',
     monthly: '🗓️ Monthly Target & Goals',
     goals: '🎯 Financial Goals',
     reports: '📑 Investment Reports',
@@ -106,11 +103,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
                   navigateTo(item.id);
                   if (isMobile) setIsMobileSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer group ${
-                  isActive
-                    ? 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-650 dark:text-indigo-400 border-l-4 border-indigo-500 pl-3 shadow-sm'
-                    : 'text-slate-550 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/30 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-display font-medium transition-all duration-150 cursor-pointer group ${isActive
+                  ? 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-650 dark:text-indigo-400 border-l-4 border-indigo-500 pl-3 shadow-sm'
+                  : 'text-slate-550 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/30 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
               >
                 <div className="w-5 h-5 flex items-center justify-center shrink-0">
                   <Icon className={`h-5 w-5 group-hover:scale-105 transition-transform duration-150 ${isActive ? 'text-indigo-500' : 'text-slate-405 dark:text-slate-550'}`} />
@@ -158,12 +154,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
   return (
     <div className="min-height-screen flex flex-col bg-[#f8fafc] text-slate-800 dark:bg-[#08090d] dark:text-slate-100 min-h-screen transition-colors duration-200 animate-fade-in">
       {showSplash && <SplashScreen />}
-      
+
       {/* Mobile Drawer Sidebar */}
       <div
-        className={`fixed inset-0 z-50 lg:hidden transition-opacity duration-200 ${
-          isMobileSidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
+        className={`fixed inset-0 z-50 lg:hidden transition-opacity duration-200 ${isMobileSidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+          }`}
       >
         {/* Overlay backdrop */}
         <div
@@ -172,9 +167,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
         />
         {/* Drawer panel */}
         <aside
-          className={`absolute inset-y-0 left-0 w-[82vw] max-w-[300px] bg-white dark:bg-[#0d0f17] flex flex-col border-r border-slate-200 dark:border-slate-850 h-full shadow-2xl transition-transform duration-300 ease-out transform ${
-            isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
+          className={`absolute inset-y-0 left-0 w-[82vw] max-w-[300px] bg-white dark:bg-[#0d0f17] flex flex-col border-r border-slate-200 dark:border-slate-850 h-full shadow-2xl transition-transform duration-300 ease-out transform ${isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+            }`}
         >
           {renderSidebarContent(true)}
         </aside>
@@ -199,10 +193,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
                 <Menu className="h-5 w-5" />
               </button>
               <div className="min-w-0 flex-1">
-                <h1 className="text-base sm:text-xl md:text-2xl font-bold text-slate-950 dark:text-white capitalize tracking-tight m-0 truncate">
+                <h1 className="font-display text-lg sm:text-xl md:text-2xl font-bold text-slate-950 dark:text-white capitalize tracking-tight m-0 truncate">
                   {pageHeaders[activeTab] || 'Investment Tracker'}
                 </h1>
-                <p className="text-[11px] sm:text-sm text-slate-400 dark:text-slate-550 mt-0.5 truncate">
+                <p className="text-[11px] sm:text-sm font-medium text-slate-400 dark:text-slate-550 mt-0.5 truncate">
                   {getTodayDateString()}
                 </p>
               </div>
@@ -241,15 +235,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
             <button
               key={item.id}
               onClick={() => navigateTo(item.id)}
-              className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition-all duration-150 active:scale-95 cursor-pointer shrink-0 ${
-                isActive
-                  ? 'text-indigo-650 dark:text-indigo-400 font-bold bg-indigo-50/50 dark:bg-indigo-950/30'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
+              className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl transition-all duration-150 active:scale-95 cursor-pointer shrink-0 font-display font-medium ${isActive
+                ? 'text-indigo-650 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
               title={cleanName}
             >
               <Icon className={`h-5 w-5 transition-transform duration-200 ${isActive ? 'scale-110 text-indigo-500' : ''}`} />
-              <span className="text-[10px] font-semibold tracking-wide whitespace-nowrap">{cleanName}</span>
+              <span className="text-[10px] font-medium tracking-wide whitespace-nowrap">{cleanName}</span>
             </button>
           );
         })}

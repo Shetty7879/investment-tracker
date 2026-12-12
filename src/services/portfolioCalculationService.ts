@@ -559,47 +559,137 @@ export const calculateHoldingMetrics = (
   const category = inv.category || inv.assetType || 'Stocks';
 
   if (isCommodityCategory(category)) {
-    let manualInvested = 0;
-    const buyTxs = allTxs.filter(tx => tx.type === 'BUY');
-
-    if (inv.investedAmount !== undefined && inv.investedAmount !== null && inv.investedAmount > 0 && buyTxs.length <= 1) {
-      const parsed = typeof inv.investedAmount === 'number' ? inv.investedAmount : parseFloat(inv.investedAmount as any);
-      if (!isNaN(parsed) && isFinite(parsed)) {
-        manualInvested = parsed;
-      }
-    } else if (buyTxs.length > 0) {
-      manualInvested = buyTxs.reduce((sum, tx) => {
-        const cost = getEffectiveTransactionCost(tx, inv);
-        return sum + cost;
-      }, 0);
-    } else if (inv.investedAmount !== undefined && inv.investedAmount !== null && inv.investedAmount > 0) {
-      const parsed = typeof inv.investedAmount === 'number' ? inv.investedAmount : parseFloat(inv.investedAmount as any);
-      if (!isNaN(parsed) && isFinite(parsed)) {
-        manualInvested = parsed;
-      }
-    }
+    const sortedTxs = [...allTxs].sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+    const buyTxs = sortedTxs.filter(tx => tx.type === 'BUY');
+    const sellTxs = sortedTxs.filter(tx => tx.type === 'SELL');
+    const splitTxs = sortedTxs.filter(tx => tx.type === 'SPLIT');
+    const hasExplicitCharges = sortedTxs.some(tx => (tx.charges ?? 0) > 0);
+    const unitClean = (inv.weightUnit || (inv as any).unit || '').trim().toLowerCase();
+    const isMg = unitClean === 'mg';
 
     const goldResult = getGoldHoldingValue(inv, marketPrices);
-    const qty = goldResult.weightGrams ?? 0;
+    const parsedStoredInvested =
+      inv.investedAmount !== undefined && inv.investedAmount !== null
+        ? (typeof inv.investedAmount === 'number' ? inv.investedAmount : parseFloat(inv.investedAmount as any))
+        : NaN;
+    const hasManualInvested = !isNaN(parsedStoredInvested) && isFinite(parsedStoredInvested) && parsedStoredInvested > 0;
+
+    const isPricePerGramRecord =
+      (inv.buyPricePerGram ?? 0) > 0 ||
+      (inv.buyPrice ?? 0) > 0 ||
+      (inv.weightGrams ?? 0) > 0;
+
+    // Preserve legacy broker-micro-purchase & manual single-lot investedAmount when no SELLs/multi-tx ledger changes exist
+    const useLegacyInvestedOverride =
+      sortedTxs.length === 0 ||
+      (sellTxs.length === 0 &&
+        splitTxs.length === 0 &&
+        !hasExplicitCharges &&
+        (!isPricePerGramRecord || buyTxs.length <= 1));
+
+    if (useLegacyInvestedOverride && (sortedTxs.length === 0 || hasManualInvested || !isPricePerGramRecord)) {
+      const manualInvested = hasManualInvested
+        ? parsedStoredInvested
+        : sortedTxs.reduce((sum, tx) => {
+            if (tx.type !== 'BUY') return sum;
+            return sum + getEffectiveTransactionCost(tx, inv) + (tx.charges ?? 0);
+          }, 0);
+      const qty =
+        goldResult.weightGrams && goldResult.weightGrams > 0
+          ? goldResult.weightGrams
+          : sortedTxs.reduce((sum, tx) => (tx.type === 'BUY' ? sum + (tx.quantity || 0) : sum), 0);
+      const curPrice = goldResult.pricePerGram ?? inv.currentPricePerGram ?? null;
+      const calculatedCurrent = qty > 0 ? (goldResult.marketValue ?? undefined) : 0;
+      const isValuationUnavailable = qty > 0 && (!goldResult.isValued || calculatedCurrent === undefined);
+
+      return {
+        ...inv,
+        quantity: qty,
+        buyPrice: inv.buyPricePerGram ?? inv.buyPrice ?? (qty > 0 && manualInvested > 0 ? safeRound(manualInvested / qty) : 0),
+        currentPrice: curPrice !== null ? safeRound(curPrice) : null,
+        investedAmount: safeRound(manualInvested),
+        currentValue: calculatedCurrent,
+        profitLoss: undefined,
+        returnPercent: undefined,
+        realizedPL: 0,
+        totalPL: 0,
+        priceStatus: goldResult.isValued ? 'cached' : 'unavailable',
+        priceSource: goldResult.valuationSource,
+        isValuationUnavailable,
+        priceUnavailableReason: goldResult.reason
+      };
+    }
+
+    // Transaction-ledger accounting for Digital Gold/Silver: multiple buys, partial sales, complete sales & charges
+    let currentQty = 0;
+    let avgBuyPerGram = 0;
+    let totalCost = 0;
+    let realizedCommodityPL = 0;
+
+    sortedTxs.forEach(tx => {
+      const rawTxQty = tx.quantity || 0;
+      const txQty = isMg && rawTxQty > 500 ? rawTxQty / 1000 : rawTxQty;
+
+      if (tx.type === 'BUY') {
+        const grossCost =
+          isPricePerGramRecord && typeof tx.amount === 'number' && tx.amount > 0
+            ? tx.amount
+            : getEffectiveTransactionCost(tx, inv);
+        const lotCost = grossCost + (tx.charges ?? 0);
+        const nextQty = currentQty + txQty;
+        if (nextQty > 0) {
+          avgBuyPerGram = ((currentQty * avgBuyPerGram) + lotCost) / nextQty;
+        }
+        currentQty = nextQty;
+        totalCost = currentQty * avgBuyPerGram;
+      } else if (tx.type === 'SELL') {
+        const sellQty = Math.min(txQty, currentQty);
+        if (sellQty > 0) {
+          const grossProceeds =
+            typeof tx.amount === 'number' && tx.amount > 0 ? tx.amount : (sellQty * (tx.price || 0));
+          const netProceeds = grossProceeds - (tx.charges ?? 0);
+          realizedCommodityPL += netProceeds - (sellQty * avgBuyPerGram);
+
+          currentQty = currentQty - sellQty;
+          if (currentQty < 0.00001) {
+            currentQty = 0;
+            avgBuyPerGram = 0;
+            totalCost = 0;
+          } else {
+            totalCost = currentQty * avgBuyPerGram;
+          }
+        }
+      }
+    });
+
+    const finalQty = currentQty < 0.00001 ? 0 : Math.round(currentQty * 10000) / 10000;
+    const finalInvested = finalQty === 0 ? 0 : safeRound(totalCost);
+    const finalAvgPrice = finalQty === 0 ? 0 : safeRound(finalInvested / finalQty);
     const curPrice = goldResult.pricePerGram ?? inv.currentPricePerGram ?? null;
-    const calculatedCurrent = goldResult.marketValue ?? undefined;
-    const isValuationUnavailable = !goldResult.isValued || calculatedCurrent === undefined;
+    const calculatedCurrent =
+      finalQty === 0
+        ? 0
+        : curPrice !== null && curPrice > 0
+        ? safeRound(finalQty * curPrice)
+        : undefined;
 
     return {
       ...inv,
-      quantity: qty,
-      buyPrice: inv.buyPricePerGram ?? inv.buyPrice ?? 0,
+      quantity: finalQty,
+      buyPrice: finalAvgPrice,
       currentPrice: curPrice !== null ? safeRound(curPrice) : null,
-      investedAmount: safeRound(manualInvested),
+      investedAmount: finalInvested,
       currentValue: calculatedCurrent,
       profitLoss: undefined,
       returnPercent: undefined,
-      realizedPL: 0,
-      totalPL: 0,
-      priceStatus: goldResult.isValued ? 'cached' : 'unavailable',
+      realizedPL: safeRound(realizedCommodityPL),
+      totalPL: safeRound(realizedCommodityPL),
+      priceStatus: curPrice ? 'cached' : 'unavailable',
       priceSource: goldResult.valuationSource,
-      isValuationUnavailable,
-      priceUnavailableReason: goldResult.reason
+      isValuationUnavailable: finalQty > 0 && calculatedCurrent === undefined,
+      priceUnavailableReason: finalQty > 0 && calculatedCurrent === undefined ? goldResult.reason : undefined
     };
   }
 
@@ -1087,6 +1177,13 @@ export const getEffectiveTransactionCost = (tx: Transaction, inv: Investment): n
   }
   const isCommodity = isCommodityCategory(category);
   if (isCommodity) {
+    const isPricePerGramRecord =
+      (inv.buyPricePerGram ?? 0) > 0 ||
+      (inv.buyPrice ?? 0) > 0 ||
+      (inv.weightGrams ?? 0) > 0;
+    if (isPricePerGramRecord && typeof tx.amount === 'number' && tx.amount > 0) {
+      return tx.amount;
+    }
     if (typeof tx.price === 'number' && tx.price > 0) {
       return tx.price;
     }

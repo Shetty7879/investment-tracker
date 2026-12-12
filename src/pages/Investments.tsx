@@ -11,7 +11,6 @@ import {
   Briefcase,
   Plus,
   Edit2,
-  Filter,
   ArrowUpDown,
   History,
   Building2,
@@ -25,6 +24,12 @@ import { AssetLogo } from '../components/AssetLogo';
 import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
 import { InlineDisclosureMenu } from '../components/ui/inline-disclosure-menu';
 import { ContinuousPagination } from '../components/ui/continuous-pagination';
+import { PortfolioCategoryTabs } from '../components/PortfolioCategoryTabs';
+import {
+  getPortfolioCategoryCounts,
+  matchesPortfolioCategoryTab,
+  type PortfolioCategoryTab,
+} from '../utils/portfolioFilters';
 
 type SortOptionType =
   | 'latest-investment'
@@ -61,7 +66,7 @@ export const Investments: React.FC = () => {
   const [txModalMode, setTxModalMode] = useState<'BUY' | 'SELL'>('BUY');
 
   // Filter & Sort States
-  const [typeFilter, setTypeFilter] = useState<string>('All');
+  const [typeFilter, setTypeFilter] = useState<PortfolioCategoryTab>('All');
   const [platformFilter, setPlatformFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'sold'>('all');
   const [sortOption, setSortOption] = useState<SortOptionType>('latest-investment');
@@ -142,12 +147,11 @@ export const Investments: React.FC = () => {
     }
   };
 
-  // Filter consolidated holdings
-  const filteredHoldings = useMemo(() => {
+  // Base filtered holdings (status, platform, search)
+  const toolbarFilteredHoldings = useMemo(() => {
     return consolidatedHoldings.filter(h => {
       if (statusFilter === 'active' && !isHoldingActive(h)) return false;
       if (statusFilter === 'sold' && !isHoldingSold(h)) return false;
-      if (typeFilter !== 'All' && h.displayType !== typeFilter && h.category !== typeFilter) return false;
       if (platformFilter !== 'All' && h.broker !== platformFilter) return false;
 
       const query = searchQuery.trim().toLowerCase();
@@ -159,7 +163,18 @@ export const Investments: React.FC = () => {
       }
       return true;
     });
-  }, [consolidatedHoldings, statusFilter, typeFilter, platformFilter, searchQuery]);
+  }, [consolidatedHoldings, statusFilter, platformFilter, searchQuery]);
+
+  const categoryTabCounts = useMemo(() => {
+    return getPortfolioCategoryCounts(toolbarFilteredHoldings);
+  }, [toolbarFilteredHoldings]);
+
+  // Filter consolidated holdings by category tab
+  const filteredHoldings = useMemo(() => {
+    return toolbarFilteredHoldings.filter(h =>
+      matchesPortfolioCategoryTab(h, typeFilter)
+    );
+  }, [toolbarFilteredHoldings, typeFilter]);
 
   // Sort holdings
   const sortedHoldings = useMemo(() => {
@@ -212,14 +227,14 @@ export const Investments: React.FC = () => {
             <Briefcase className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white m-0 truncate">📈 Investments Portfolio</h2>
-            <p className="text-xs sm:text-sm text-slate-405 dark:text-slate-500 m-0 font-semibold truncate">Consolidated assets and transaction history.</p>
+            <h2 className="font-display text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white m-0 truncate">📈 Investments Portfolio</h2>
+            <p className="text-xs sm:text-sm text-slate-405 dark:text-slate-500 m-0 font-medium truncate">Consolidated assets and transaction history.</p>
           </div>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             onClick={handleAddNew}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer w-full sm:w-auto min-h-[44px]"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm hover:shadow transition-all cursor-pointer w-full sm:w-auto min-h-[44px]"
           >
             <Plus className="h-4 w-4" /> <span>Add Investment</span>
           </button>
@@ -328,45 +343,19 @@ export const Investments: React.FC = () => {
             </div>
           </div>
 
-          {/* Category Filters (Horizontally Scrollable Container) */}
-          <div className="bg-white dark:bg-[#0d0f17] p-3 sm:p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm flex items-center gap-2 min-w-0 max-w-full overflow-hidden">
-            <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-550 shrink-0 flex items-center gap-1">
-              <Filter className="h-3 w-3" /> Categories
-            </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth min-w-0 flex-1 py-0.5">
-              {[
-                { label: 'All', value: 'All' },
-                { label: 'Stock', value: 'Stock' },
-                { label: 'ETF', value: 'ETF' },
-                { label: 'Mutual Fund', value: 'Mutual Fund' },
-                { label: 'IPO', value: 'IPO' },
-                { label: 'Digital Gold', value: 'Digital Gold' },
-                { label: 'Digital Silver', value: 'Digital Silver' },
-                { label: 'Digital Platinum', value: 'Digital Platinum' },
-                { label: 'Crypto', value: 'Crypto' },
-                { label: 'Fixed Deposit', value: 'Fixed Deposit' },
-                { label: 'Bond', value: 'Bond' },
-                { label: 'Other', value: 'Other' }
-              ].map(opt => (
-                <button
-                  key={opt.value}
-                  onClick={() => setTypeFilter(opt.value)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 min-h-[32px] ${
-                    typeFilter === opt.value
-                      ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 shadow-sm'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-405 hover:bg-indigo-50/40 dark:hover:bg-slate-800/50 hover:text-indigo-650 dark:hover:text-indigo-400'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          {/* Category Tabs (Consistent Portfolio Design Language) */}
+          <div className="flex items-center justify-between gap-3 min-w-0 max-w-full">
+            <PortfolioCategoryTabs
+              value={typeFilter}
+              onChange={setTypeFilter}
+              counts={categoryTabCounts}
+            />
           </div>
 
           {/* Desktop & Tablet Table View (>= 640px) */}
           <div className="hidden sm:block bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto w-full">
-              <table className="w-full border-collapse text-left text-xs font-semibold">
+              <table className="w-full border-collapse text-left text-xs font-table font-medium">
                 <colgroup>
                   <col style={{ width: '220px' }} />
                   <col style={{ width: '130px' }} />
@@ -408,11 +397,11 @@ export const Investments: React.FC = () => {
                       ];
                       return (
                         <tr key={holding.holdingKey} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/15 transition-colors">
-                          <td className="px-6 py-3.5 font-bold text-slate-900 dark:text-white max-w-[220px] overflow-hidden text-ellipsis" title={holding.assetName}>
-                            <div className="flex items-center gap-2.5">
+                          <td className="px-6 py-3.5 font-display font-semibold text-slate-900 dark:text-white max-w-[220px] overflow-hidden text-ellipsis" title={holding.assetName}>
+                            <div className="flex items-center gap-3">
                               <AssetLogo
                                 asset={holding}
-                                size="sm"
+                                size="md"
                               />
                               <div className="flex flex-col min-w-0">
                                 <div className="flex items-center gap-1.5 truncate">
@@ -434,7 +423,7 @@ export const Investments: React.FC = () => {
                           <td className="px-4 py-3.5 text-slate-600 dark:text-slate-400">{holding.category}</td>
                           <td className="px-4 py-3.5"><span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getAssetTypeBadgeStyle(holding.displayType)}`}>{holding.displayType}</span></td>
                           <td className="px-4 py-3.5"><PlatformBadge name={holding.broker} /></td>
-                          <td className="px-4 py-3.5 text-right font-extrabold text-indigo-600 dark:text-indigo-400">{formatCurrency(holding.investedAmount)}</td>
+                          <td className="px-4 py-3.5 text-right font-display font-bold tabular-nums text-indigo-600 dark:text-indigo-400">{formatCurrency(holding.investedAmount)}</td>
                           <td className="px-4 py-3.5 text-right font-bold text-slate-850 dark:text-slate-200">
                             {formatQuantityWithUnit(holding.currentQuantity, holding.category, holding.primaryInvestment?.weightUnit)}
                           </td>
@@ -486,12 +475,10 @@ export const Investments: React.FC = () => {
                     {/* Card Header: Asset Logo, Name, Type, and Action Menu */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="shrink-0 h-10 w-10 flex items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-1">
-                          <AssetLogo
-                            asset={holding}
-                            size="md"
-                          />
-                        </div>
+                        <AssetLogo
+                          asset={holding}
+                          size="md"
+                        />
                         <div className="min-w-0 flex-1">
                           <h4 className="font-bold text-slate-900 dark:text-white text-sm m-0 truncate" title={holding.assetName}>
                             {holding.assetName}
