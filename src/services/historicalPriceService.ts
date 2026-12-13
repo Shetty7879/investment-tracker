@@ -87,7 +87,8 @@ export const fetchHistoricalPricesForSymbol = async (
       });
       clearTimeout(timeoutId);
 
-      if (!response.ok) continue;
+      const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+      if (!response.ok || contentType.includes('text/html')) continue;
 
       const rawJson = await response.json();
       const data = endpoint.includes('allorigins') ? JSON.parse(rawJson.contents) : rawJson;

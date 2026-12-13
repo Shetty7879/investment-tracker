@@ -13,35 +13,169 @@ export interface MarketPriceData {
   exchange?: string;
 }
 
+const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
+const AUTH_ERROR_COOLDOWN_MS = 10 * 60 * 1000;
+const UNAVAILABLE_COOLDOWN_MS = 5 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 6000;
+const MAX_CONCURRENCY = 5;
+
 let rateLimitCooldownUntil = 0;
 let authErrorCooldownUntil = 0;
+let unavailableCooldownUntil = 0;
 
 /**
- * Batch fetches quote prices from Yahoo Finance.
- * Tries local Vite proxy endpoint first, and falls back to a public CORS proxy.
+ * Resets module cooldown timers (intended for tests).
+ */
+export const resetMarketPriceCooldowns = (): void => {
+  rateLimitCooldownUntil = 0;
+  authErrorCooldownUntil = 0;
+  unavailableCooldownUntil = 0;
+};
+
+type FetchOutcome =
+  | { ok: true; data: Omit<MarketPriceData, 'source' | 'status'> & { source: string } }
+  | { ok: false; kind: 'rate_limit' | 'auth' | 'html_fallback' | 'not_found' | 'network' };
+
+async function fetchJsonWithTimeout(url: string): Promise<{
+  status: number;
+  ok: boolean;
+  contentType: string;
+  json: any;
+}> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+
+    if (contentType.includes('text/html')) {
+      return { status: response.status, ok: false, contentType, json: null };
+    }
+
+    let json: any = null;
+    if (response.ok) {
+      json = await response.json();
+    }
+    return { status: response.status, ok: response.ok, contentType, json };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function parseChartResponse(rawJson: any, viaProxyFallback: boolean): FetchOutcome {
+  const payload = viaProxyFallback && typeof rawJson?.contents === 'string'
+    ? JSON.parse(rawJson.contents)
+    : rawJson;
+
+  const meta = payload?.chart?.result?.[0]?.meta;
+  const price = meta?.regularMarketPrice;
+
+  if (typeof price !== 'number' || !isFinite(price) || isNaN(price) || price <= 0) {
+    return { ok: false, kind: 'not_found' };
+  }
+
+  const prevClose =
+    typeof meta.chartPreviousClose === 'number'
+      ? meta.chartPreviousClose
+      : typeof meta.previousClose === 'number'
+        ? meta.previousClose
+        : undefined;
+
+  const change =
+    typeof meta.regularMarketChange === 'number'
+      ? meta.regularMarketChange
+      : prevClose && prevClose > 0
+        ? price - prevClose
+        : undefined;
+
+  const changePercent =
+    typeof meta.regularMarketChangePercent === 'number'
+      ? meta.regularMarketChangePercent
+      : change !== undefined && prevClose && prevClose > 0
+        ? (change / prevClose) * 100
+        : undefined;
+
+  return {
+    ok: true,
+    data: {
+      price,
+      timestamp: (meta.regularMarketTime || Math.floor(Date.now() / 1000)) * 1000,
+      source: 'Yahoo Finance Chart API',
+      marketState: meta.marketState === 'REGULAR' ? 'open' : 'closed',
+      change,
+      changePercent,
+      currency: meta.currency || 'INR',
+      exchange: meta.fullExchangeName || meta.exchangeName || 'NSE',
+    },
+  };
+}
+
+async function fetchSymbolChartQuote(
+  yahooSymbol: string,
+  endpointKind: 'local_proxy' | 'cors_proxy'
+): Promise<FetchOutcome> {
+  const chartPath = `/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1d`;
+  const url =
+    endpointKind === 'local_proxy'
+      ? `/api/market${chartPath}`
+      : `https://api.allorigins.win/get?url=${encodeURIComponent(`https://query1.finance.yahoo.com${chartPath}`)}`;
+
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetchJsonWithTimeout(url);
+
+      if (res.contentType.includes('text/html')) {
+        return { ok: false, kind: 'html_fallback' };
+      }
+      if (res.status === 429) {
+        return { ok: false, kind: 'rate_limit' };
+      }
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, kind: 'auth' };
+      }
+      if (res.status === 404) {
+        return { ok: false, kind: 'not_found' };
+      }
+      if (!res.ok) {
+        if (res.status >= 500 && attempt < maxAttempts) continue;
+        return { ok: false, kind: 'network' };
+      }
+
+      return parseChartResponse(res.json, endpointKind === 'cors_proxy');
+    } catch {
+      if (attempt < maxAttempts) continue;
+      return { ok: false, kind: 'network' };
+    }
+  }
+
+  return { ok: false, kind: 'network' };
+}
+
+/**
+ * Fetches live market quotes using Yahoo Finance v8 chart API via same-origin `/api/market`
+ * proxy first, falling back to a CORS proxy only if `/api/market` is unavailable.
+ * Never fabricates prices and pauses repeated polling cleanly when all providers fail.
  */
 export const fetchMarketPrices = async (
   holdingsList: { symbol: string; category: AssetType }[]
 ): Promise<Record<string, MarketPriceData>> => {
-  // Rate-limit check
-  if (Date.now() < rateLimitCooldownUntil) {
-    console.warn("fetchMarketPrices call skipped due to active HTTP 429 rate limit cooldown.");
+  const now = Date.now();
+  if (now < rateLimitCooldownUntil || now < authErrorCooldownUntil || now < unavailableCooldownUntil) {
     return {};
   }
-  // Auth-error cooldown check (401/403)
-  if (Date.now() < authErrorCooldownUntil) {
-    return {}; // Silent skip — already logged the 401 error
-  }
 
-  // Filter out invalid/empty symbols
-  const eligible = holdingsList.filter(h => h.symbol && h.symbol.trim().length > 0);
+  const eligible = holdingsList.filter((h) => h.symbol && h.symbol.trim().length > 0);
   if (eligible.length === 0) return {};
 
-  // Build unique mapping (rawSymbol -> resolved yahooSymbol)
   const symbolMap = new Map<string, string>();
-  eligible.forEach(h => {
+  eligible.forEach((h) => {
     const resolvedInfo = resolveMarketSymbol(h.symbol, h.category);
-    if (resolvedInfo.resolved) {
+    if (resolvedInfo.resolved && resolvedInfo.yahooSymbol) {
       symbolMap.set(h.symbol.trim(), resolvedInfo.yahooSymbol);
     }
   });
@@ -49,111 +183,117 @@ export const fetchMarketPrices = async (
   const yahooSymbols = Array.from(new Set(symbolMap.values()));
   if (yahooSymbols.length === 0) return {};
 
-  const symbolsQuery = yahooSymbols.join(',');
-  const result: Record<string, MarketPriceData> = {};
+  const yahooQuoteMap = new Map<string, MarketPriceData>();
+  let localProxyHealthy = true;
+  let corsProxyHealthy = true;
+  let rateLimitHit = false;
+  let authHit = false;
+  let anyTransportFailure = false;
 
-  try {
-    let data: any = null;
-    const fetchUrls = [
-      `/api/market/v7/finance/quote?symbols=${symbolsQuery}`,
-      `https://api.allorigins.win/get?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbolsQuery}`)}`
-    ];
+  for (let i = 0; i < yahooSymbols.length; i += MAX_CONCURRENCY) {
+    const batch = yahooSymbols.slice(i, i + MAX_CONCURRENCY);
 
-    let success = false;
-    let rateLimitHit = false;
-    let authOrForbiddenError = false;
+    if (localProxyHealthy) {
+      const outcomes = await Promise.all(
+        batch.map(async (sym) => ({ sym, outcome: await fetchSymbolChartQuote(sym, 'local_proxy') }))
+      );
 
-    for (const url of fetchUrls) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000); // 8-second timeout
+      let batchTransportFails = 0;
+      const retryViaCors: string[] = [];
 
-        const response = await fetch(url, {
-          headers: { 'Accept': 'application/json' },
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        if (response.status === 429) {
-          rateLimitHit = true;
-          console.warn(`HTTP 429 Rate Limited on: ${url}`);
-          continue;
-        }
-
-        if (response.status === 401 || response.status === 403) {
-          authOrForbiddenError = true;
-          console.warn(`HTTP ${response.status} Auth/Forbidden on: ${url}`);
-          continue;
-        }
-
-        if (!response.ok) {
-          console.warn(`HTTP ${response.status} Error on: ${url}`);
-          continue;
-        }
-
-        const json = await response.json();
-        if (url.includes('allorigins')) {
-          data = JSON.parse(json.contents);
+      for (const { sym, outcome } of outcomes) {
+        if (outcome.ok) {
+          yahooQuoteMap.set(sym, { ...outcome.data, status: 'live' });
         } else {
-          data = json;
+          if (outcome.kind === 'rate_limit') rateLimitHit = true;
+          if (outcome.kind === 'auth') authHit = true;
+          if (outcome.kind === 'html_fallback' || outcome.kind === 'network') {
+            batchTransportFails++;
+            anyTransportFailure = true;
+            retryViaCors.push(sym);
+          }
         }
+      }
 
-        if (data?.quoteResponse?.result) {
-          success = true;
-          break;
+      if (batchTransportFails === batch.length) {
+        localProxyHealthy = false;
+      }
+
+      if (retryViaCors.length > 0 && corsProxyHealthy && !rateLimitHit && !authHit) {
+        const firstProbe = await fetchSymbolChartQuote(retryViaCors[0], 'cors_proxy');
+        if (firstProbe.ok) {
+          yahooQuoteMap.set(retryViaCors[0], { ...firstProbe.data, status: 'live' });
+          const restOutcomes = await Promise.all(
+            retryViaCors.slice(1).map(async (sym) => ({
+              sym,
+              outcome: await fetchSymbolChartQuote(sym, 'cors_proxy'),
+            }))
+          );
+          for (const { sym, outcome } of restOutcomes) {
+            if (outcome.ok) {
+              yahooQuoteMap.set(sym, { ...outcome.data, status: 'live' });
+            } else if (outcome.kind === 'rate_limit') {
+              rateLimitHit = true;
+            } else if (outcome.kind === 'auth') {
+              authHit = true;
+            }
+          }
+        } else {
+          corsProxyHealthy = false;
+          if (firstProbe.kind === 'rate_limit') rateLimitHit = true;
+          if (firstProbe.kind === 'auth') authHit = true;
+          if (firstProbe.kind === 'network' || firstProbe.kind === 'html_fallback') {
+            anyTransportFailure = true;
+          }
         }
-      } catch (e: any) {
-        console.warn(`Market fetch failed for URL: ${url}`, e);
+      }
+    } else if (corsProxyHealthy && !rateLimitHit && !authHit) {
+      const outcomes = await Promise.all(
+        batch.map(async (sym) => ({ sym, outcome: await fetchSymbolChartQuote(sym, 'cors_proxy') }))
+      );
+      let batchFails = 0;
+      for (const { sym, outcome } of outcomes) {
+        if (outcome.ok) {
+          yahooQuoteMap.set(sym, { ...outcome.data, status: 'live' });
+        } else {
+          if (outcome.kind === 'rate_limit') rateLimitHit = true;
+          if (outcome.kind === 'auth') authHit = true;
+          if (outcome.kind === 'network' || outcome.kind === 'html_fallback') {
+            batchFails++;
+            anyTransportFailure = true;
+          }
+        }
+      }
+      if (batchFails === batch.length) {
+        corsProxyHealthy = false;
       }
     }
 
+    if (!localProxyHealthy && !corsProxyHealthy) {
+      break;
+    }
+  }
+
+  if (yahooQuoteMap.size === 0) {
     if (rateLimitHit) {
-      rateLimitCooldownUntil = Date.now() + 60 * 1000; // Cooldown for 1 minute
-      throw new Error("Price retrieval failed due to rate limits (HTTP 429). Throttling enabled.");
+      rateLimitCooldownUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+      console.warn('fetchMarketPrices: rate limited (HTTP 429). Pausing live price requests for 2 minutes.');
+    } else if (authHit) {
+      authErrorCooldownUntil = Date.now() + AUTH_ERROR_COOLDOWN_MS;
+      console.warn('fetchMarketPrices: authorization error (HTTP 401/403). Pausing live price requests for 10 minutes.');
+    } else if (anyTransportFailure) {
+      unavailableCooldownUntil = Date.now() + UNAVAILABLE_COOLDOWN_MS;
+      console.warn('fetchMarketPrices: market price endpoints unavailable. Pausing retries for 5 minutes.');
     }
+    return {};
+  }
 
-    if (authOrForbiddenError) {
-      authErrorCooldownUntil = Date.now() + 10 * 60 * 1000; // 10-min cooldown on 401/403
-      console.warn('fetchMarketPrices: 401/403 received. Pausing market price fetching for 10 minutes.');
-      throw new Error("Price retrieval failed due to authentication/forbidden errors (HTTP 401/403).");
+  const result: Record<string, MarketPriceData> = {};
+  for (const [rawSymbol, yahooSymbol] of symbolMap.entries()) {
+    const quote = yahooQuoteMap.get(yahooSymbol);
+    if (quote) {
+      result[rawSymbol.toUpperCase()] = quote;
     }
-
-    if (!success || !data?.quoteResponse?.result) {
-      throw new Error("Price retrieval failed across all endpoints.");
-    }
-
-    const quotes = data.quoteResponse.result as any[];
-
-    // Map fetched quotes back to rawSymbols
-    for (const [rawSymbol, yahooSymbol] of symbolMap.entries()) {
-      const quote = quotes.find(q => q.symbol === yahooSymbol);
-      if (quote && typeof quote.regularMarketPrice === 'number') {
-        const price = quote.regularMarketPrice;
-
-        // Quote validation
-        if (
-          isFinite(price) &&
-          !isNaN(price) &&
-          price > 0 &&
-          quote.symbol === yahooSymbol
-        ) {
-          const isOpen = quote.marketState === 'REGULAR';
-          result[rawSymbol.toUpperCase()] = {
-            price,
-            timestamp: (quote.regularMarketTime || Math.floor(Date.now() / 1000)) * 1000,
-            source: 'Yahoo Finance API',
-            marketState: isOpen ? 'open' : 'closed',
-            status: 'live',
-            change: typeof quote.regularMarketChange === 'number' ? quote.regularMarketChange : undefined,
-            changePercent: typeof quote.regularMarketChangePercent === 'number' ? quote.regularMarketChangePercent : undefined,
-            currency: quote.currency || 'INR',
-            exchange: quote.fullExchangeName || 'NSE'
-          };
-        }
-      }
-    }
-  } catch (error) {
-    console.error("fetchMarketPrices error:", error);
   }
 
   return result;
