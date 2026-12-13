@@ -17,6 +17,7 @@ import {
 } from '../services/fridaytrackDataService';
 import { discoverDividendsForHoldings } from '../services/dividendService';
 import { resolveCompanyLogo, saveCompanyLogo } from '../services/companyLogoService';
+import { computeUpdatedInitialTransactionAmount, isDigitalGoldOrSilverType } from '../utils/commodityForm';
 import type { ProfileData as UserProfile } from '../components/ui/edit-profile';
 import { AppContext } from './AppContext';
 import type { ToastData, OwnerFilterType, DataTypeFilterType } from './AppContext';
@@ -481,26 +482,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const buyDate = updated.buyDate || updated.purchaseDate || new Date().toISOString().split('T')[0];
-    let amt = 0;
-    if (category === 'Mutual Funds') {
-      amt = updated.investedAmount ?? (updated.quantity * updated.buyPrice);
-    } else if (category === 'IPOs') {
-      amt = updated.investedAmount ?? (updated.quantity * updated.buyPrice);
-    } else {
-      amt = updated.quantity * updated.buyPrice;
-    }
-
     const parentTxs = transactions.filter(t => t.investmentId === updated.id);
     const initialTx = parentTxs.find(t => t.type === 'BUY');
+    const amt = computeUpdatedInitialTransactionAmount({
+      category,
+      quantity: updated.quantity,
+      buyPrice: updated.buyPrice,
+      investedAmount: updated.investedAmount,
+      existingTxAmount: initialTx?.amount,
+    });
     let nextTxs = [...transactions];
 
     if (initialTx && parentTxs.length <= 1) {
       nextTxs = transactions.map(t => {
         if (t.id === initialTx.id) {
+          const preservedTxPrice =
+            isDigitalGoldOrSilverType(category) && !(updated.buyPrice > 0)
+              ? t.price
+              : updated.buyPrice;
           return {
             ...t,
             quantity: updated.quantity,
-            price: updated.buyPrice,
+            price: preservedTxPrice,
             amount: amt,
             charges: updated.charges ?? 0,
             date: buyDate,

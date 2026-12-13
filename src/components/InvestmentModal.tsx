@@ -7,6 +7,11 @@ import { Stepper } from './stepper';
 import { DatePickerField } from './calendar-9';
 import { AssetLogo } from './AssetLogo';
 import {
+  buildPreciousMetalPayloadFields,
+  shouldHideCommodityBuyPriceOnEdit,
+  validateCommodityModalFields,
+} from '../utils/commodityForm';
+import {
   resolveCompanyLogo,
   refreshCompanyLogo,
   saveCompanyLogo,
@@ -375,7 +380,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         setBuyDate(new Date().toISOString().split('T')[0]);
       } else {
         const qtyVal = investmentToEdit.quantity ?? investmentToEdit.units ?? 0;
-        const priceVal = investmentToEdit.buyPrice ?? investmentToEdit.nav ?? 0;
+        const priceVal = investmentToEdit.buyPricePerGram ?? investmentToEdit.buyPrice ?? investmentToEdit.nav ?? 0;
 
         setQuantity(qtyVal ? qtyVal.toString() : '');
         setBuyPrice(priceVal ? priceVal.toString() : '');
@@ -399,7 +404,11 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           setMfNav('');
           setMfInvestmentAmount('');
           setCurrentPricePerGram(investmentToEdit.currentPricePerGram ? investmentToEdit.currentPricePerGram.toString() : (investmentToEdit.currentPrice ? investmentToEdit.currentPrice.toString() : ''));
-          setManuallyEnteredInvestedAmount(investmentToEdit.investedAmount ? investmentToEdit.investedAmount.toString() : '');
+          setManuallyEnteredInvestedAmount(
+            investmentToEdit.investedAmount !== undefined && investmentToEdit.investedAmount !== null
+              ? investmentToEdit.investedAmount.toString()
+              : ''
+          );
           setManuallyEnteredCurrentValue(investmentToEdit.currentValue ? investmentToEdit.currentValue.toString() : '');
           setWeightUnit((investmentToEdit as any).weightUnit || 'g');
           setCommodityCharges((investmentToEdit.charges ?? 0).toString());
@@ -601,15 +610,16 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
       const isCommodityType = type === 'Digital Gold' || type === 'Digital Silver' || type === 'Digital Platinum';
       const isFDType = type === 'Fixed Deposit';
       if (isCommodityType) {
-        if (!quantity || isNaN(qtyNum) || qtyNum <= 0)
-          errs.quantity = 'Weight (grams) must be greater than 0.';
-        if (!buyPrice || isNaN(priceNum) || priceNum <= 0)
-          errs.buyPrice = 'Buy Price per Gram must be greater than 0.';
-        
-        const curPricePGNum = parseFloat(currentPricePerGram);
-        if (currentPricePerGram && (isNaN(curPricePGNum) || curPricePGNum <= 0)) {
-          errs.currentPricePerGram = 'Current Price per Gram must be greater than 0.';
-        }
+        Object.assign(
+          errs,
+          validateCommodityModalFields({
+            type,
+            investmentToEdit,
+            quantity,
+            buyPrice,
+            currentPricePerGram,
+          })
+        );
       } else if (isFDType) {
         const principalNum = parseFloat(fdPrincipalAmount);
         if (!fdPrincipalAmount || isNaN(principalNum) || principalNum <= 0) {
@@ -754,6 +764,19 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
       const tenureMonthsNum = parseInt(fdTenureMonths || '0', 10);
       const tenureDaysNum = parseInt(fdTenureDays || '0', 10);
       const maturityAmountNum = fdMaturityAmount ? parseFloat(fdMaturityAmount) : undefined;
+      const commodityPayload = isCommodity
+        ? buildPreciousMetalPayloadFields({
+            isEditingGoldOrSilver: shouldHideCommodityBuyPriceOnEdit(type, investmentToEdit),
+            investmentToEdit,
+            quantityNum: qtyNum,
+            priceNum,
+            weightUnit,
+            currentPricePerGram,
+            manuallyEnteredInvestedAmount,
+            manuallyEnteredCurrentValue,
+            commodityReference,
+          })
+        : null;
 
       payload = {
         assetName: name.trim(),
@@ -765,7 +788,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         assetType: category,
         broker,
         quantity: isFD ? 1 : qtyNum,
-        buyPrice: isFD ? principalAmountNum : priceNum,
+        buyPrice: isFD ? principalAmountNum : (commodityPayload ? commodityPayload.buyPrice : priceNum),
         buyDate,
         purchaseDate: buyDate,
         notes: notes.trim() || undefined,
@@ -775,18 +798,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         customAssetType: type === 'Other' ? customType.trim() : undefined,
         customBroker: broker === 'Other' ? customBroker.trim() : undefined,
         ...(isMF ? { units: qtyNum, nav: priceNum, investedAmount: parseFloat(mfInvestmentAmount) || standardInvestedAmount } : {}),
-        ...(isCommodity ? {
-          weightGrams: qtyNum,
-          weightUnit: weightUnit,
-          buyPricePerGram: priceNum,
-          currentPricePerGram: currentPricePerGram ? parseFloat(currentPricePerGram) : undefined,
-          currentPrice: currentPricePerGram ? parseFloat(currentPricePerGram) : undefined,
-          investedAmount: manuallyEnteredInvestedAmount
-            ? parseFloat(manuallyEnteredInvestedAmount)
-            : (!isNaN(qtyNum) && !isNaN(priceNum) ? qtyNum * priceNum : undefined),
-          currentValue: manuallyEnteredCurrentValue ? parseFloat(manuallyEnteredCurrentValue) : undefined,
-          reference: commodityReference.trim() || undefined,
-        } : {}),
+        ...(commodityPayload ? commodityPayload.commodityFields : {}),
         ...(isFD ? {
           investedAmount: principalAmountNum,
           interestRate: isNaN(interestRateNum) ? undefined : interestRateNum,
@@ -1292,11 +1304,13 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                     </p>
                   )}
                 </div>
-              ) : type === 'Digital Gold' || type === 'Digital Silver' || type === 'Digital Platinum' ? (
+              ) : type === 'Digital Gold' || type === 'Digital Silver' || type === 'Digital Platinum' ? (() => {
+                const hideBuyPriceOnEdit = shouldHideCommodityBuyPriceOnEdit(type, investmentToEdit);
+                return (
                 // Commodity fields
                 <div className="space-y-5">
-                  {/* Row 1: Weight & Buy Price per Gram */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Row 1: Weight (& Buy Price per Gram on Add / Digital Platinum) */}
+                  <div className={hideBuyPriceOnEdit ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-500 mb-2 uppercase tracking-wider">
                         Weight ({weightUnit}) *
@@ -1309,10 +1323,12 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                           onChange={(e) => {
                             const val = e.target.value;
                             setQuantity(val);
-                            const q = parseFloat(val);
-                            const p = parseFloat(buyPrice);
-                            if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
-                              setManuallyEnteredInvestedAmount((q * p).toFixed(2));
+                            if (!hideBuyPriceOnEdit) {
+                              const q = parseFloat(val);
+                              const p = parseFloat(buyPrice);
+                              if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
+                                setManuallyEnteredInvestedAmount((q * p).toFixed(2));
+                              }
                             }
                           }}
                           placeholder={weightUnit === 'mg' ? "e.g. 500" : "e.g. 1.25"}
@@ -1330,28 +1346,30 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       {errors.quantity && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.quantity}</p>}
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
-                        Purchase Price per {weightUnit === 'mg' ? 'Milligram' : 'Gram'} (₹) *
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={buyPrice}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setBuyPrice(val);
-                          const q = parseFloat(quantity);
-                          const p = parseFloat(val);
-                          if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
-                            setManuallyEnteredInvestedAmount((q * p).toFixed(2));
-                          }
-                        }}
-                        placeholder={weightUnit === 'mg' ? "e.g. 7.5" : "e.g. 7500"}
-                        className={inputClass(errors.buyPrice)}
-                      />
-                      {errors.buyPrice && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.buyPrice}</p>}
-                    </div>
+                    {!hideBuyPriceOnEdit && (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
+                          Purchase Price per {weightUnit === 'mg' ? 'Milligram' : 'Gram'} (₹) *
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={buyPrice}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBuyPrice(val);
+                            const q = parseFloat(quantity);
+                            const p = parseFloat(val);
+                            if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
+                              setManuallyEnteredInvestedAmount((q * p).toFixed(2));
+                            }
+                          }}
+                          placeholder={weightUnit === 'mg' ? "e.g. 7.5" : "e.g. 7500"}
+                          className={inputClass(errors.buyPrice)}
+                        />
+                        {errors.buyPrice && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.buyPrice}</p>}
+                      </div>
+                    )}
                   </div>
 
                   {/* Row 2: Amount Paid & Applicable Charges */}
@@ -1407,7 +1425,8 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                     </div>
                   )}
                 </div>
-              ) : type === 'Fixed Deposit' ? (
+                );
+              })() : type === 'Fixed Deposit' ? (
                 // Fixed Deposit specific inputs
                 <div className="space-y-5">
                   {/* Row 1: Principal Amount & Interest Rate */}
