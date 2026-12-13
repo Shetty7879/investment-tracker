@@ -54,6 +54,20 @@ export interface CategoryAllocationSlice {
   color: string;
 }
 
+export interface ApplicationBreakdownItem {
+  name: string;
+  investedAmount: number;
+  sharePercent: number;
+  holdingCount: number;
+}
+
+export interface ApplicationBreakdownSummary {
+  applications: ApplicationBreakdownItem[];
+  totalInvested: number;
+  applicationCount: number;
+  holdingCount: number;
+}
+
 const US_EXCHANGES = new Set([
   'NASDAQ',
   'NYSE',
@@ -439,5 +453,112 @@ export function computeDigitalGoldSummary(
     avgPricePerGram,
     purchaseCount,
     providerCount,
+  };
+}
+
+const CANONICAL_APPLICATION_NAMES: Record<string, string> = {
+  groww: 'Groww',
+  dhan: 'Dhan',
+  lemon: 'Lemon',
+  univest: 'Univest',
+  phonepe: 'PhonePe',
+  'google pay': 'Google Pay',
+  gpay: 'Google Pay',
+  paytm: 'Paytm',
+  fampay: 'FamPay',
+  zerodha: 'Zerodha',
+  bank: 'Bank',
+  other: 'Other',
+};
+
+/**
+ * Resolves the canonical broker/application display name from a holding record,
+ * honoring customBroker when broker is 'Other' and preserving any new application name verbatim.
+ */
+export function resolveApplicationName(holding: FilterableHolding): string {
+  const primaryBroker = holding.primaryInvestment?.broker;
+  const primaryCustomBroker = holding.primaryInvestment?.customBroker;
+  const broker = holding.broker;
+  const customBroker = holding.customBroker;
+
+  let raw = '';
+  if (primaryBroker === 'Other' && primaryCustomBroker?.trim()) {
+    raw = primaryCustomBroker.trim();
+  } else if (broker === 'Other' && customBroker?.trim()) {
+    raw = customBroker.trim();
+  } else {
+    raw = (broker || primaryBroker || 'Other').trim();
+  }
+
+  if (!raw) return 'Other';
+  return CANONICAL_APPLICATION_NAMES[raw.toLowerCase()] || raw;
+}
+
+/**
+ * Computes total amount invested grouped by broker/application from active consolidated holdings.
+ * Handles multiple assets per application, respects partial/complete sales & splits via activeHoldings,
+ * automatically includes any new application, and never exposes market value, P&L, or returns.
+ */
+export function computeApplicationBreakdown(params: {
+  activeHoldings: ConsolidatedHolding[];
+  selectedCategory: PortfolioCategoryTab;
+}): ApplicationBreakdownSummary {
+  const { activeHoldings, selectedCategory } = params;
+  const matched = activeHoldings.filter((h) =>
+    matchesPortfolioCategoryTab(h, selectedCategory)
+  );
+
+  const groups: Record<
+    string,
+    {
+      name: string;
+      rawInvested: number;
+      holdingCount: number;
+    }
+  > = {};
+
+  matched.forEach((h) => {
+    const appName = resolveApplicationName(h);
+    const key = appName.toLowerCase();
+
+    if (!groups[key]) {
+      groups[key] = {
+        name: appName,
+        rawInvested: 0,
+        holdingCount: 0,
+      };
+    }
+
+    groups[key].rawInvested += Math.max(0, h.investedAmount || 0);
+    groups[key].holdingCount += 1;
+  });
+
+  const groupList = Object.values(groups).filter((g) => g.holdingCount > 0);
+  const rawTotal = groupList.reduce((sum, g) => sum + g.rawInvested, 0);
+  const totalInvested = safeRound(rawTotal);
+
+  const applications: ApplicationBreakdownItem[] = groupList
+    .sort((a, b) => {
+      if (b.rawInvested !== a.rawInvested) return b.rawInvested - a.rawInvested;
+      return a.name.localeCompare(b.name);
+    })
+    .map((g) => {
+      const investedAmount = safeRound(g.rawInvested);
+      const sharePercent =
+        rawTotal > 0 ? Math.round((g.rawInvested / rawTotal) * 1000) / 10 : 0;
+
+      return {
+        name: g.name,
+        investedAmount,
+        sharePercent,
+        holdingCount: g.holdingCount,
+      };
+    });
+
+  return {
+    applications,
+    totalInvested,
+    applicationCount: applications.length,
+    holdingCount: matched.length,
   };
 }
