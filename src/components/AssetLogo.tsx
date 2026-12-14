@@ -15,7 +15,11 @@ import {
   getCompanyInitials,
 } from '../services/companyLogoService';
 import { normalizeAssetTypeKey, type ResolveLogoParams } from '../utils/logoResolver';
-import { markLogoFailed } from '../utils/logoCache';
+import {
+  getCachedLogo,
+  markLogoFailed,
+  removeCachedLogo,
+} from '../utils/logoCache';
 
 export interface AssetObject {
   id?: string;
@@ -143,6 +147,9 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
     const failedUrl = candidates[candidateIndex];
     if (failedUrl) {
       markLogoFailed(failedUrl);
+      if (getCachedLogo(resolution.cacheKey) === failedUrl || resolution.source === 'database') {
+        removeCachedLogo(resolution.cacheKey);
+      }
     }
 
     if (candidateIndex + 1 < candidates.length) {

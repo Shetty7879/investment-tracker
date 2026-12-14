@@ -55,7 +55,9 @@ describe('companyLogoService', () => {
       assetType: 'ETFs',
     });
     expect(niftyBees.url).toBeTruthy();
-    expect(niftyBees.candidateUrls.some((u) => u.includes('nipponindiamf.com'))).toBe(true);
+    expect(niftyBees.candidateUrls.some((u) => u.includes('mf.nipponindiaim.com'))).toBe(true);
+    expect(niftyBees.candidateUrls.some((u) => u.includes('nipponindiamf.com'))).toBe(false);
+    expect(niftyBees.candidateUrls.some((u) => u.includes('assets.parqet.com'))).toBe(false);
 
     const tataGold = resolveCompanyLogo({
       name: 'Tata Gold ETF',
@@ -216,5 +218,74 @@ describe('companyLogoService', () => {
     });
     expect(unknownProvider.url).toBeNull();
     expect(unknownProvider.source).toBe('fallback');
+  });
+
+  it('resolves reported production assets (JioBlackRock Liquid, BSE India, Nippon India MF, Bandhan Large & Mid Cap, Coal India) without dead URLs', () => {
+    const jio = resolveCompanyLogo({
+      name: 'JioBlackRock Liquid Fund',
+      isin: 'INF000X01010',
+      assetType: 'Mutual Funds',
+    });
+    expect(jio.url).toBeTruthy();
+    expect(jio.candidateUrls.some((u) => u.includes('jioblackrockamc.com'))).toBe(true);
+    expect(jio.candidateUrls.some((u) => u.includes('assets.parqet.com'))).toBe(false);
+
+    const bse = resolveCompanyLogo({
+      name: 'BSE India',
+      symbol: 'BSE',
+      exchange: 'BSE',
+      assetType: 'Stocks',
+    });
+    expect(bse.candidateUrls[0]).toBe('https://assets.parqet.com/logos/symbol/BSE.NS?format=png');
+    expect(bse.candidateUrls.some((u) => u.includes('t1.gstatic.com'))).toBe(false);
+    expect(bse.candidateUrls.some((u) => u.includes('google.com/s2/favicons'))).toBe(false);
+
+    const nipponMf = resolveCompanyLogo({
+      name: 'Nippon India Mutual Fund',
+      isin: 'INF204KB14I2',
+      assetType: 'Mutual Funds',
+    });
+    expect(nipponMf.candidateUrls.some((u) => u.includes('mf.nipponindiaim.com'))).toBe(true);
+    expect(nipponMf.candidateUrls.some((u) => u.includes('nipponindiamf.com'))).toBe(false);
+    expect(nipponMf.candidateUrls.some((u) => u.includes('assets.parqet.com'))).toBe(false);
+
+    const bandhan = resolveCompanyLogo({
+      name: 'Bandhan Large & Mid Cap',
+      isin: 'INF194K01010',
+      assetType: 'Mutual Funds',
+    });
+    expect(bandhan.candidateUrls.some((u) => u.includes('bandhanmutual.com'))).toBe(true);
+    expect(bandhan.candidateUrls.some((u) => u.includes('assets.parqet.com'))).toBe(false);
+
+    const coalIndia = resolveCompanyLogo({
+      name: 'Coal India',
+      symbol: 'COALINDIA',
+      isin: 'INE522F01014',
+      exchange: 'NSE',
+      assetType: 'Stocks',
+    });
+    expect(coalIndia.candidateUrls.some((u) => u.includes('www.coalindia.in'))).toBe(true);
+    expect(coalIndia.candidateUrls.some((u) => u.includes('assets.parqet.com/logos/isin/INE522F01014'))).toBe(true);
+  });
+
+  it('skips failed URLs in subsequent resolutions and falls back to initials when all candidates fail', () => {
+    const failedUrl = 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fbandhanmutual.com&size=128';
+    markLogoFailed(failedUrl);
+
+    const res = resolveCompanyLogo({
+      name: 'Bandhan Large & Mid Cap',
+      assetType: 'Mutual Funds',
+    });
+    expect(res.candidateUrls).not.toContain(failedUrl);
+
+    res.candidateUrls.forEach((u) => markLogoFailed(u));
+    const allFailedRes = resolveCompanyLogo({
+      name: 'Bandhan Large & Mid Cap',
+      assetType: 'Mutual Funds',
+    });
+    expect(allFailedRes.url).toBeNull();
+    expect(allFailedRes.candidateUrls).toEqual([]);
+    expect(allFailedRes.source).toBe('fallback');
+    expect(allFailedRes.initials).toBe('BL');
   });
 });

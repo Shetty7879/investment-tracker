@@ -24,6 +24,7 @@ import { InvestmentModal } from '../components/InvestmentModal';
 import { AssetLogo } from '../components/AssetLogo';
 import { PortfolioCategoryTabs } from '../components/PortfolioCategoryTabs';
 import { DigitalGoldSection } from '../components/DigitalGoldSection';
+import { ApplicationBreakdownSection } from '../components/ApplicationBreakdownSection';
 import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
 import {
   isDemoInvestment,
@@ -36,6 +37,7 @@ import {
 } from '../utils/consolidation';
 import { generatePortfolioSnapshots } from '../services/portfolioSnapshotService';
 import {
+  computeApplicationBreakdown,
   computeCategoryAllocation,
   computeCategoryOverviewSummary,
   computeDigitalGoldSummary,
@@ -160,6 +162,14 @@ export const Dashboard: React.FC = () => {
   // Asset allocation breakdown strictly by Amount Invested
   const allocationData = useMemo(() => {
     return computeCategoryAllocation({
+      activeHoldings,
+      selectedCategory,
+    });
+  }, [activeHoldings, selectedCategory]);
+
+  // Investment application breakdown strictly by Amount Invested
+  const applicationBreakdown = useMemo(() => {
+    return computeApplicationBreakdown({
       activeHoldings,
       selectedCategory,
     });
@@ -475,7 +485,14 @@ export const Dashboard: React.FC = () => {
         </section>
       </div>
 
-      {/* 6. Top Holdings Section */}
+      {/* 6. Investment Application Breakdown */}
+      <ApplicationBreakdownSection
+        summary={applicationBreakdown}
+        selectedCategory={selectedCategory}
+        formatCurrency={formatCurrency}
+      />
+
+      {/* 7. Top Holdings Section */}
       <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
           <div>

@@ -130,8 +130,8 @@ export const ISIN_LOGO_MAP: Record<string, { name: string; domain: string; symbo
   'INE184A01022': { name: 'IRB Infrastructure', domain: 'irb.co.in', symbol: 'IRB', exchange: 'NSE' },
   'INVI00000001': { name: 'IRB InvIT Fund', domain: 'irbinvit.co.in', symbol: 'IRBINVIT', exchange: 'NSE' },
   'INE457A01014': { name: 'Bank of Maharashtra', domain: 'bankofmaharashtra.in', symbol: 'MAHABANK', exchange: 'NSE' },
-  'INF204KB14I2': { name: 'Nippon India ETF Nifty 50 BeES', domain: 'nipponindiamf.com', symbol: 'NIFTYBEES', exchange: 'NSE' },
-  'INF204KB17I5': { name: 'Nippon India ETF Gold BeES', domain: 'nipponindiamf.com', symbol: 'GOLDBEES', exchange: 'NSE' },
+  'INF204KB14I2': { name: 'Nippon India ETF Nifty 50 BeES', domain: 'mf.nipponindiaim.com', symbol: 'NIFTYBEES', exchange: 'NSE' },
+  'INF204KB17I5': { name: 'Nippon India ETF Gold BeES', domain: 'mf.nipponindiaim.com', symbol: 'GOLDBEES', exchange: 'NSE' },
 };
 
 // ==========================================
@@ -174,7 +174,7 @@ export const SYMBOL_DOMAIN_MAP: Record<string, string> = {
   'NTPC': 'ntpc.co.in',
   'ONGC': 'ongcindia.com',
   'POWERGRID': 'powergrid.in',
-  'COALINDIA': 'coalindia.in',
+  'COALINDIA': 'www.coalindia.in',
   'MAHABANK': 'bankofmaharashtra.in',
   'ADANIENT': 'adanienterprises.com',
   'ADANIPORTS': 'adaniports.com',
@@ -225,14 +225,14 @@ export const SYMBOL_DOMAIN_MAP: Record<string, string> = {
   'DEEPA': 'deepajewellers.com',
 
   // Indian ETFs
-  'NIFTYBEES': 'nipponindiamf.com',
-  'GOLDBEES': 'nipponindiamf.com',
-  'SILVERBEES': 'nipponindiamf.com',
-  'BANKBEES': 'nipponindiamf.com',
-  'ITBEES': 'nipponindiamf.com',
-  'JUNIORBEES': 'nipponindiamf.com',
-  'LIQUIDBEES': 'nipponindiamf.com',
-  'PHARMABEES': 'nipponindiamf.com',
+  'NIFTYBEES': 'mf.nipponindiaim.com',
+  'GOLDBEES': 'mf.nipponindiaim.com',
+  'SILVERBEES': 'mf.nipponindiaim.com',
+  'BANKBEES': 'mf.nipponindiaim.com',
+  'ITBEES': 'mf.nipponindiaim.com',
+  'JUNIORBEES': 'mf.nipponindiaim.com',
+  'LIQUIDBEES': 'mf.nipponindiaim.com',
+  'PHARMABEES': 'mf.nipponindiaim.com',
   'TATAGOLD': 'tatamutualfund.com',
   'TATASILV': 'tatamutualfund.com',
   'MON100': 'motilaloswalmf.com',
@@ -339,7 +339,7 @@ export const KNOWN_SECURITIES_DICTIONARY: { pattern: RegExp; security: SecurityM
   { pattern: /\bntpc\b/i, security: { name: 'NTPC', symbol: 'NTPC', isin: 'INE733E01010', domain: 'ntpc.co.in', exchange: 'NSE', assetType: 'Stocks' } },
   { pattern: /\bongc\b|oil\s*and\s*natural\s*gas/i, security: { name: 'ONGC', symbol: 'ONGC', isin: 'INE213A01029', domain: 'ongcindia.com', exchange: 'NSE', assetType: 'Stocks' } },
   { pattern: /power\s*grid/i, security: { name: 'Power Grid Corp', symbol: 'POWERGRID', isin: 'INE752E01010', domain: 'powergrid.in', exchange: 'NSE', assetType: 'Stocks' } },
-  { pattern: /coal\s*india/i, security: { name: 'Coal India', symbol: 'COALINDIA', isin: 'INE522F01014', domain: 'coalindia.in', exchange: 'NSE', assetType: 'Stocks' } },
+  { pattern: /coal\s*india/i, security: { name: 'Coal India', symbol: 'COALINDIA', isin: 'INE522F01014', domain: 'www.coalindia.in', exchange: 'NSE', assetType: 'Stocks' } },
   { pattern: /adani\s*enterprises/i, security: { name: 'Adani Enterprises', symbol: 'ADANIENT', isin: 'INE423A01024', domain: 'adanienterprises.com', exchange: 'NSE', assetType: 'Stocks' } },
   { pattern: /adani\s*ports/i, security: { name: 'Adani Ports', symbol: 'ADANIPORTS', isin: 'INE742F01042', domain: 'adaniports.com', exchange: 'NSE', assetType: 'Stocks' } },
   { pattern: /ultratech/i, security: { name: 'UltraTech Cement', symbol: 'ULTRACEMCO', isin: 'INE481G01011', domain: 'ultratechcement.com', exchange: 'NSE', assetType: 'Stocks' } },
@@ -372,11 +372,11 @@ export const KNOWN_SECURITIES_DICTIONARY: { pattern: RegExp; security: SecurityM
   { pattern: /adroit/i, security: { name: 'Adroit Financial', domain: 'adroitfinancial.com' } },
 
   // ETFs
-  { pattern: /nifty\s*50\s*bees|niftybees/i, security: { name: 'Nippon India Nifty 50 BeES', symbol: 'NIFTYBEES', isin: 'INF204KB14I2', domain: 'nipponindiamf.com', exchange: 'NSE', assetType: 'ETFs' } },
-  { pattern: /gold\s*bees|goldbees/i, security: { name: 'Nippon India Gold BeES', symbol: 'GOLDBEES', isin: 'INF204KB17I5', domain: 'nipponindiamf.com', exchange: 'NSE', assetType: 'ETFs' } },
-  { pattern: /silver\s*bees|silverbees/i, security: { name: 'Nippon India Silver BeES', symbol: 'SILVERBEES', domain: 'nipponindiamf.com', exchange: 'NSE', assetType: 'ETFs' } },
-  { pattern: /bank\s*bees|bankbees/i, security: { name: 'Nippon India Bank BeES', symbol: 'BANKBEES', domain: 'nipponindiamf.com', exchange: 'NSE', assetType: 'ETFs' } },
-  { pattern: /it\s*bees|itbees/i, security: { name: 'Nippon India IT BeES', symbol: 'ITBEES', domain: 'nipponindiamf.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /nifty\s*50\s*bees|niftybees/i, security: { name: 'Nippon India Nifty 50 BeES', symbol: 'NIFTYBEES', isin: 'INF204KB14I2', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /gold\s*bees|goldbees/i, security: { name: 'Nippon India Gold BeES', symbol: 'GOLDBEES', isin: 'INF204KB17I5', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /silver\s*bees|silverbees/i, security: { name: 'Nippon India Silver BeES', symbol: 'SILVERBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /bank\s*bees|bankbees/i, security: { name: 'Nippon India Bank BeES', symbol: 'BANKBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /it\s*bees|itbees/i, security: { name: 'Nippon India IT BeES', symbol: 'ITBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /tata\s*gold/i, security: { name: 'Tata Gold ETF', symbol: 'TATAGOLD', domain: 'tatamutualfund.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /tata\s*silver/i, security: { name: 'Tata Silver ETF', symbol: 'TATASILV', domain: 'tatamutualfund.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /dsp\s*silver/i, security: { name: 'DSP Silver ETF', symbol: 'SILVERETF', domain: 'dspim.com', exchange: 'NSE', assetType: 'ETFs' } },
@@ -412,10 +412,11 @@ export const KNOWN_SECURITIES_DICTIONARY: { pattern: RegExp; security: SecurityM
 // 4. MUTUAL FUND / ETF FUND HOUSE BRANDING MAP
 // ==========================================
 export const AMC_BRAND_MAP: { name: string; pattern: RegExp; domain: string }[] = [
+  { name: 'JioBlackRock Mutual Fund', pattern: /jio\s*blackrock|jioblackrock/i, domain: 'jioblackrockamc.com' },
   { name: 'SBI Mutual Fund', pattern: /\bsbi\b/i, domain: 'sbimf.com' },
   { name: 'HDFC Mutual Fund', pattern: /\bhdfc\b/i, domain: 'hdfcfund.com' },
   { name: 'ICICI Prudential Mutual Fund', pattern: /\bicici\b/i, domain: 'icicipruamc.com' },
-  { name: 'Nippon India Mutual Fund', pattern: /\bnippon\b|bees\b/i, domain: 'nipponindiamf.com' },
+  { name: 'Nippon India Mutual Fund', pattern: /\bnippon\b|bees\b/i, domain: 'mf.nipponindiaim.com' },
   { name: 'PPFAS Mutual Fund', pattern: /parag\s*parikh|\bppfas\b/i, domain: 'amc.ppfas.com' },
   { name: 'Axis Mutual Fund', pattern: /\baxis\b/i, domain: 'axismf.com' },
   { name: 'Mirae Asset Mutual Fund', pattern: /\bmirae\b/i, domain: 'miraeassetmf.co.in' },
@@ -532,8 +533,11 @@ export const findSecurityMetadata = (
     };
   }
 
-  // 2. For Mutual Funds, check AMC brand before generic equity patterns (e.g. "HDFC Mid Cap" -> hdfcfund.com, not hdfcbank.com)
-  if ((cat.includes('mutual') || cat === 'mf') && rawName) {
+  // 2. For Mutual Funds (or fund/liquid scheme names), check AMC brand before generic equity patterns
+  const looksLikeFundScheme =
+    /\b(mutual|fund|liquid|overnight|gilt|elss|flexi\s*cap|large\s*&?\s*mid\s*cap|mid\s*cap|small\s*cap|multi\s*cap)\b/i.test(rawName) ||
+    /jio\s*blackrock|jioblackrock/i.test(rawName);
+  if ((cat.includes('mutual') || cat === 'mf' || looksLikeFundScheme) && rawName) {
     for (const amc of AMC_BRAND_MAP) {
       if (amc.pattern.test(rawName)) {
         return { name: amc.name, domain: amc.domain, assetType: 'Mutual Funds' };
@@ -595,20 +599,18 @@ export const findSecurityMetadata = (
  * 4. Official company, AMC fund-house, or Bank verified domain assets
  * 5. Initials fallback (never invents speculative unverified favicons)
  */
+const GOOGLE_FAVICON_UNSUPPORTED_DOMAINS = new Set([
+  'bseindia.com',
+  'www.bseindia.com',
+]);
+
 export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResolutionResult => {
-  const explicitUrl = params.logoUrl || params.logo_url;
-  if (
-    explicitUrl &&
-    explicitUrl.trim().length > 0 &&
-    explicitUrl.trim().length <= 1024 &&
-    !isLogoFailed(explicitUrl.trim())
-  ) {
-    return {
-      url: explicitUrl.trim(),
-      candidateUrls: [explicitUrl.trim()],
-      source: 'database',
-    };
-  }
+  const explicitRaw = (params.logoUrl || params.logo_url || '').trim();
+  const hasUsableExplicitUrl =
+    explicitRaw.length > 0 &&
+    explicitRaw.length <= 1024 &&
+    /^https?:\/\/.+/i.test(explicitRaw) &&
+    !isLogoFailed(explicitRaw);
 
   const rawName = (params.name || params.assetName || '').trim();
   const originalSymbol = (params.symbol || '').trim().toUpperCase();
@@ -639,18 +641,20 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
     assetType: assetTypeRaw,
   });
 
-  const cached = getCachedLogo(cacheKey);
-  if (cached && !isLogoFailed(cached)) {
-    return {
-      url: cached,
-      candidateUrls: [cached],
-      source: rawIsin ? 'isin' : rawSymbol ? 'ticker' : 'domain',
-      matchedName: meta.name || rawName || undefined,
-      matchedSymbol: rawSymbol || undefined,
-      matchedIsin: rawIsin || undefined,
-      matchedExchange: effectiveExchange || undefined,
-      matchedDomain: meta.domain,
-    };
+  if (!hasUsableExplicitUrl) {
+    const cached = getCachedLogo(cacheKey);
+    if (cached && !isLogoFailed(cached)) {
+      return {
+        url: cached,
+        candidateUrls: [cached],
+        source: rawIsin ? 'isin' : rawSymbol ? 'ticker' : 'domain',
+        matchedName: meta.name || rawName || undefined,
+        matchedSymbol: rawSymbol || undefined,
+        matchedIsin: rawIsin || undefined,
+        matchedExchange: effectiveExchange || undefined,
+        matchedDomain: meta.domain,
+      };
+    }
   }
 
   const candidateUrls: string[] = [];
@@ -661,14 +665,20 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
     }
   };
 
-  let source: LogoSourceType = 'fallback';
+  if (hasUsableExplicitUrl) {
+    pushUnique(explicitRaw);
+  }
+
+  let source: LogoSourceType = hasUsableExplicitUrl ? 'database' : 'fallback';
 
   const pushVerifiedDomainCandidates = (dom: string) => {
-    const cleanDom = dom.trim();
+    const cleanDom = dom.trim().toLowerCase();
     if (!cleanDom) return;
     pushUnique(logoDevByDomain(cleanDom));
-    pushUnique(googleFaviconV2(cleanDom));
-    pushUnique(googleFavicon(cleanDom));
+    if (!GOOGLE_FAVICON_UNSUPPORTED_DOMAINS.has(cleanDom)) {
+      pushUnique(googleFaviconV2(cleanDom));
+      pushUnique(googleFavicon(cleanDom));
+    }
     pushUnique(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(cleanDom)}.ico`);
   };
 
@@ -680,31 +690,39 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
     /\.(NS|BO)$/i.test(originalSymbol) ||
     ['NSE', 'BSE'].includes(effectiveExchange);
 
+  const isMutualFundAsset =
+    cat.includes('mutual') ||
+    cat === 'mf' ||
+    meta.assetType === 'Mutual Funds' ||
+    rawIsin.startsWith('INF');
+
   // Special direct asset URL when needed
   if (rawName.toLowerCase().includes('irb invit') || rawSymbol === 'IRBINVIT') {
     pushUnique('https://www.irbinvit.co.in/favicon.ico');
   }
 
   // 1. Asset-type prioritized Mutual Fund / Bank domain lookup
-  if ((cat.includes('mutual') || cat === 'mf') && meta.domain) {
+  if (isMutualFundAsset && meta.domain) {
     pushVerifiedDomainCandidates(meta.domain);
-    source = 'domain';
+    if (source === 'fallback') source = 'domain';
   } else if ((cat.includes('deposit') || cat.includes('fixed')) && meta.domain) {
     pushVerifiedDomainCandidates(meta.domain);
-    source = 'domain';
+    if (source === 'fallback') source = 'domain';
   }
 
-  // 2. ISIN lookup (Official domain + Parqet ISIN PNG + Logo.dev if configured)
+  // 2. ISIN lookup (Official domain + Parqet ISIN PNG for equities; skip Parqet for Indian INF MF ISINs)
   const hasExplicitIsin = Boolean(params.isin && params.isin.trim().length > 0);
   if (rawIsin) {
     if (ISIN_LOGO_MAP[rawIsin]) {
       const info = ISIN_LOGO_MAP[rawIsin];
       if (info.domain) pushVerifiedDomainCandidates(info.domain);
-      if (info.symbol) pushUnique(logoDevByTicker(info.symbol));
-      if (hasExplicitIsin) source = 'isin';
+      if (info.symbol && !isMutualFundAsset) pushUnique(logoDevByTicker(info.symbol));
+      if (hasExplicitIsin && source === 'fallback') source = 'isin';
     }
-    pushUnique(parqetLogoByIsin(rawIsin));
-    if (source === 'fallback' && hasExplicitIsin) source = 'isin';
+    if (!isMutualFundAsset && !rawIsin.startsWith('INF')) {
+      pushUnique(parqetLogoByIsin(rawIsin));
+      if (source === 'fallback' && hasExplicitIsin) source = 'isin';
+    }
   }
 
   // 3. Verified Ticker / Symbol & Official Company Domain
@@ -712,7 +730,6 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
     const parqetSym = originalSymbol || rawSymbol;
 
     if (isUSAsset && !isIndianExchangeSymbol) {
-      // For US stocks/ETFs, Parqet provides crisp vector-sourced PNG logos cleanly; verified domain backs it up
       pushUnique(parqetLogoBySymbol(rawSymbol));
       pushUnique(logoDevByTicker(rawSymbol));
       if (SYMBOL_DOMAIN_MAP[rawSymbol]) {
@@ -721,8 +738,11 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
       if (meta.domain) {
         pushVerifiedDomainCandidates(meta.domain);
       }
-    } else {
-      // For Indian equities/ETFs, prioritize verified official company/AMC domain assets first, then Parqet ticker/Yahoo symbol
+    } else if (!isMutualFundAsset) {
+      // BSE Ltd lists on NSE as BSE.NS on Parqet (bare BSE and BSE.BO return 404)
+      if (rawSymbol === 'BSE') {
+        pushUnique(parqetLogoBySymbol('BSE.NS'));
+      }
       if (SYMBOL_DOMAIN_MAP[rawSymbol]) {
         pushVerifiedDomainCandidates(SYMBOL_DOMAIN_MAP[rawSymbol]);
       }
@@ -730,11 +750,17 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
         pushVerifiedDomainCandidates(meta.domain);
       }
       pushUnique(logoDevByTicker(rawSymbol));
-      if (isIndianExchangeSymbol && !/\.(NS|BO)$/i.test(parqetSym)) {
-        const suffix = effectiveExchange === 'BSE' ? 'BO' : 'NS';
-        pushUnique(parqetLogoBySymbol(`${rawSymbol}.${suffix}`));
+      const isIndianEtfWithDomain =
+        (cat.includes('etf') || meta.assetType === 'ETFs') &&
+        isIndianExchangeSymbol &&
+        Boolean(SYMBOL_DOMAIN_MAP[rawSymbol] || meta.domain);
+      if (!isIndianEtfWithDomain && rawSymbol !== 'BSE') {
+        if (isIndianExchangeSymbol && !/\.(NS|BO)$/i.test(parqetSym)) {
+          const suffix = effectiveExchange === 'BSE' ? 'BO' : 'NS';
+          pushUnique(parqetLogoBySymbol(`${rawSymbol}.${suffix}`));
+        }
+        pushUnique(parqetLogoBySymbol(rawSymbol));
       }
-      pushUnique(parqetLogoBySymbol(rawSymbol));
     }
 
     if (candidateUrls.length > 0 && source === 'fallback') {
@@ -760,10 +786,6 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
   // Filter out URLs known to fail in the current session
   const validCandidates = candidateUrls.filter((url) => !isLogoFailed(url));
   const resolvedUrl = validCandidates.length > 0 ? validCandidates[0] : null;
-
-  if (resolvedUrl) {
-    cacheLogo(cacheKey, resolvedUrl);
-  }
 
   return {
     url: resolvedUrl,

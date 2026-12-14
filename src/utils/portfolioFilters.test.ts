@@ -6,6 +6,8 @@ import {
   getPortfolioCategoryCounts,
   computeCategoryOverviewSummary,
   computeCategoryAllocation,
+  computeApplicationBreakdown,
+  resolveApplicationName,
   type FilterableHolding,
 } from './portfolioFilters';
 import { getConsolidatedHoldings, isHoldingActive, type ConsolidatedHolding } from './consolidation';
@@ -334,5 +336,204 @@ describe('Portfolio Category Tabs & Filters', () => {
     allocation.slices.forEach((slice) => {
       expect('currentValue' in slice).toBe(false);
     });
+  });
+
+  test('computeApplicationBreakdown groups multiple holdings per broker, resolves customBroker, includes new apps, and avoids double-counting', () => {
+    const invs: Investment[] = [
+      {
+        id: 'inv-groww-1',
+        assetName: 'Reliance Industries',
+        symbol: 'RELIANCE',
+        category: 'Stocks',
+        assetType: 'Stocks',
+        owner: 'Me',
+        quantity: 10,
+        buyPrice: 2500,
+        investedAmount: 25000,
+        buyDate: '2026-01-01',
+        purchaseDate: '2026-01-01',
+        broker: 'Groww',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'inv-groww-2',
+        assetName: 'TCS',
+        symbol: 'TCS',
+        category: 'Stocks',
+        assetType: 'Stocks',
+        owner: 'Me',
+        quantity: 5,
+        buyPrice: 3000,
+        investedAmount: 15000,
+        buyDate: '2026-01-05',
+        purchaseDate: '2026-01-05',
+        broker: 'groww' as any,
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-05T00:00:00Z',
+        updatedAt: '2026-01-05T00:00:00Z',
+      },
+      {
+        id: 'inv-dhan-partial-sell',
+        assetName: 'HDFC Bank',
+        symbol: 'HDFCBANK',
+        category: 'Stocks',
+        assetType: 'Stocks',
+        owner: 'Me',
+        quantity: 10,
+        buyPrice: 1000,
+        investedAmount: 10000,
+        buyDate: '2026-01-10',
+        purchaseDate: '2026-01-10',
+        broker: 'Dhan',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-10T00:00:00Z',
+        updatedAt: '2026-01-10T00:00:00Z',
+      },
+      {
+        id: 'inv-phonepe-gold',
+        assetName: '24K Digital Gold',
+        category: 'Gold',
+        assetType: 'Gold',
+        owner: 'Me',
+        quantity: 2,
+        weightGrams: 2,
+        buyPrice: 7000,
+        buyPricePerGram: 7000,
+        investedAmount: 14000,
+        buyDate: '2026-01-12',
+        purchaseDate: '2026-01-12',
+        broker: 'PhonePe',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-12T00:00:00Z',
+        updatedAt: '2026-01-12T00:00:00Z',
+      },
+      {
+        id: 'inv-custom-app',
+        assetName: 'Nifty 50 ETF',
+        symbol: 'NIFTYBEES',
+        category: 'ETFs',
+        assetType: 'ETFs',
+        owner: 'Me',
+        quantity: 20,
+        buyPrice: 250,
+        investedAmount: 5000,
+        buyDate: '2026-01-15',
+        purchaseDate: '2026-01-15',
+        broker: 'Other',
+        customBroker: 'Angel One',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-15T00:00:00Z',
+        updatedAt: '2026-01-15T00:00:00Z',
+      },
+      {
+        id: 'inv-sold-lemon',
+        assetName: 'Infosys',
+        symbol: 'INFY',
+        category: 'Stocks',
+        assetType: 'Stocks',
+        owner: 'Me',
+        quantity: 4,
+        buyPrice: 1500,
+        investedAmount: 6000,
+        buyDate: '2026-01-01',
+        purchaseDate: '2026-01-01',
+        broker: 'Lemon',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ];
+
+    const txs: Transaction[] = [
+      {
+        id: 'tx-dhan-buy',
+        investmentId: 'inv-dhan-partial-sell',
+        type: 'BUY',
+        quantity: 10,
+        price: 1000,
+        amount: 10000,
+        date: '2026-01-10',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-10T00:00:00Z',
+      },
+      {
+        id: 'tx-dhan-sell',
+        investmentId: 'inv-dhan-partial-sell',
+        type: 'SELL',
+        quantity: 4,
+        price: 1400,
+        amount: 5600,
+        date: '2026-01-20',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-20T00:00:00Z',
+      },
+      {
+        id: 'tx-lemon-buy',
+        investmentId: 'inv-sold-lemon',
+        type: 'BUY',
+        quantity: 4,
+        price: 1500,
+        amount: 6000,
+        date: '2026-01-01',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'tx-lemon-sell',
+        investmentId: 'inv-sold-lemon',
+        type: 'SELL',
+        quantity: 4,
+        price: 1700,
+        amount: 6800,
+        date: '2026-01-25',
+        charges: 0,
+        isDemo: false,
+        createdAt: '2026-01-25T00:00:00Z',
+      },
+    ];
+
+    const active = getConsolidatedHoldings(invs, txs, {}).filter(isHoldingActive);
+    const overview = computeCategoryOverviewSummary({
+      activeHoldings: active,
+      selectedCategory: 'All',
+    });
+    const breakdown = computeApplicationBreakdown({
+      activeHoldings: active,
+      selectedCategory: 'All',
+    });
+
+    expect(breakdown.totalInvested).toBe(65000);
+    expect(breakdown.totalInvested).toBe(overview.totalInvested);
+    expect(breakdown.applicationCount).toBe(4);
+    expect(breakdown.holdingCount).toBe(5);
+    expect(breakdown.applications).toEqual([
+      { name: 'Groww', investedAmount: 40000, holdingCount: 2, sharePercent: 61.5 },
+      { name: 'PhonePe', investedAmount: 14000, holdingCount: 1, sharePercent: 21.5 },
+      { name: 'Dhan', investedAmount: 6000, holdingCount: 1, sharePercent: 9.2 },
+      { name: 'Angel One', investedAmount: 5000, holdingCount: 1, sharePercent: 7.7 },
+    ]);
+
+    breakdown.applications.forEach((app) => {
+      expect('currentValue' in app).toBe(false);
+      expect('profitLoss' in app).toBe(false);
+      expect('returnPercent' in app).toBe(false);
+    });
+
+    expect(
+      resolveApplicationName({ broker: 'Other', customBroker: 'HDFC Sky' })
+    ).toBe('HDFC Sky');
+    expect(resolveApplicationName({ broker: 'Other' })).toBe('Other');
+    expect(resolveApplicationName({ broker: 'Bank' })).toBe('Bank');
   });
 });

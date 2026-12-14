@@ -1,27 +1,56 @@
 import { storage } from './localStorage';
 
 const LOGO_CACHE_STORAGE_KEY = 'fridaytrack_logo_cache_v1';
+const LOGO_FAILED_SESSION_KEY = 'fridaytrack_logo_failed_session_v1';
+
+const KNOWN_BROKEN_URL_PATTERNS = [
+  /nipponindiamf\.com/i,
+  /assets\.parqet\.com\/logos\/isin\/INF/i,
+];
+
+const isKnownBrokenUrl = (url: string): boolean =>
+  KNOWN_BROKEN_URL_PATTERNS.some((re) => re.test(url));
 
 // Memory cache for synchronous lookups
 const memoryLogoCache = new Map<string, string>();
 const memoryFailedCache = new Set<string>();
 
-// Clear any old failed cache from localStorage so failed URLs are never permanently blocked
+// Clear any old failed cache from localStorage and hydrate session-only failures
 try {
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem('fridaytrack_logo_failed_v1');
     localStorage.removeItem('investment_tracker_logo_failed_v1');
   }
+  if (typeof sessionStorage !== 'undefined') {
+    const rawFailed = sessionStorage.getItem(LOGO_FAILED_SESSION_KEY);
+    if (rawFailed) {
+      const parsed = JSON.parse(rawFailed);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((item) => {
+          if (typeof item === 'string' && item) memoryFailedCache.add(item);
+        });
+      }
+    }
+  }
 } catch {
   // ignore
 }
 
-// Hydrate successful cache from localStorage on module load
+// Hydrate successful cache from localStorage on module load, pruning known-broken legacy URLs
 try {
   const savedCache = storage.get<Record<string, string>>(LOGO_CACHE_STORAGE_KEY, {});
+  let pruned = false;
   Object.entries(savedCache).forEach(([key, url]) => {
-    if (url) memoryLogoCache.set(key, url);
+    if (url && !isKnownBrokenUrl(url)) {
+      memoryLogoCache.set(key, url);
+    } else if (url) {
+      delete savedCache[key];
+      pruned = true;
+    }
   });
+  if (pruned) {
+    storage.set(LOGO_CACHE_STORAGE_KEY, savedCache);
+  }
 } catch (e) {
   console.warn('Failed to load logo cache from localStorage:', e);
 }
@@ -50,7 +79,11 @@ export const buildLogoCacheKey = (params: {
  */
 export const getCachedLogo = (key: string): string | null => {
   if (!key) return null;
-  return memoryLogoCache.get(key) || null;
+  const cached = memoryLogoCache.get(key) || null;
+  if (cached && (isKnownBrokenUrl(cached) || memoryFailedCache.has(cached))) {
+    return null;
+  }
+  return cached;
 };
 
 /**
@@ -95,6 +128,16 @@ export const removeCachedLogo = (key: string): void => {
 export const markLogoFailed = (keyOrUrl: string): void => {
   if (!keyOrUrl) return;
   memoryFailedCache.add(keyOrUrl);
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(
+        LOGO_FAILED_SESSION_KEY,
+        JSON.stringify(Array.from(memoryFailedCache).slice(-200))
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
 };
 
 /**
@@ -102,7 +145,7 @@ export const markLogoFailed = (keyOrUrl: string): void => {
  */
 export const isLogoFailed = (keyOrUrl: string): boolean => {
   if (!keyOrUrl) return false;
-  return memoryFailedCache.has(keyOrUrl);
+  return memoryFailedCache.has(keyOrUrl) || isKnownBrokenUrl(keyOrUrl);
 };
 
 /**
@@ -110,4 +153,11 @@ export const isLogoFailed = (keyOrUrl: string): boolean => {
  */
 export const clearFailedCache = (): void => {
   memoryFailedCache.clear();
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(LOGO_FAILED_SESSION_KEY);
+    }
+  } catch {
+    // ignore
+  }
 };
