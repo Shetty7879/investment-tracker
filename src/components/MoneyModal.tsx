@@ -1,55 +1,105 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../contexts/AppContext';
 import type { MoneyRecord, MoneyRecordType } from '../types';
-import { X } from 'lucide-react';
-import { DatePickerField } from './calendar-9';
+import { X, Search, UserCheck, UserPlus } from 'lucide-react';
+import { DatePickerField, formatYMDDate, normalizeYMDString, parseYMDDate } from './calendar-9';
+import {
+  normalizePersonKey,
+  resolveCanonicalPersonName,
+  searchPeopleSummaries,
+} from '../services/moneyTrackerService';
 
 interface MoneyModalProps {
   isOpen: boolean;
   onClose: () => void;
   recordToEdit?: MoneyRecord | null;
+  initialType?: MoneyRecordType;
+  initialPersonName?: string;
 }
 
 export const MoneyModal: React.FC<MoneyModalProps> = ({
   isOpen,
   onClose,
-  recordToEdit
+  recordToEdit,
+  initialType = 'receive',
+  initialPersonName = '',
 }) => {
-  const { addMoneyRecord, updateMoneyRecord } = useApp();
+  const { addMoneyRecord, updateMoneyRecord, moneyRecords, dataTypeFilter, formatCurrency } = useApp();
 
-  const [type, setType] = useState<MoneyRecordType>('receive');
+  const [type, setType] = useState<MoneyRecordType>(initialType);
   const [personName, setPersonName] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => formatYMDDate(new Date()));
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  const visibleRecords = useMemo(() => {
+    return moneyRecords.filter((r) => {
+      if (dataTypeFilter === 'Real') return !r.isDemo;
+      if (dataTypeFilter === 'Demo') return !!r.isDemo;
+      return true;
+    });
+  }, [moneyRecords, dataTypeFilter]);
+
+  const matchingPeople = useMemo(() => {
+    return searchPeopleSummaries(visibleRecords, personName, type);
+  }, [visibleRecords, personName, type]);
+
+  const matchedExistingPerson = useMemo(() => {
+    if (recordToEdit) return null;
+    const key = normalizePersonKey(personName);
+    if (!key) return null;
+    return matchingPeople.find((p) => normalizePersonKey(p.personName) === key) || null;
+  }, [recordToEdit, personName, matchingPeople]);
+
+  const allPeopleInDirection = useMemo(
+    () => searchPeopleSummaries(visibleRecords, '', type),
+    [visibleRecords, type]
+  );
 
   useEffect(() => {
     if (isOpen) {
       setErrors({});
       setIsSubmitting(false);
+      setShowSuggestions(false);
+      const today = formatYMDDate(new Date());
       if (recordToEdit) {
         setType(recordToEdit.type || 'receive');
         setPersonName(recordToEdit.personName || '');
         setAmount(recordToEdit.amount?.toString() || '');
-        setDate(recordToEdit.date || new Date().toISOString().split('T')[0]);
-        setDueDate(recordToEdit.dueDate || '');
+        setDate(normalizeYMDString(recordToEdit.date) || today);
+        setDueDate(normalizeYMDString(recordToEdit.dueDate));
         setNote(recordToEdit.note || '');
       } else {
-        setType('receive');
-        setPersonName('');
+        setType(initialType || 'receive');
+        setPersonName(initialPersonName || '');
         setAmount('');
-        setDate(new Date().toISOString().split('T')[0]);
+        setDate(today);
         setDueDate('');
         setNote('');
       }
     }
-  }, [isOpen, recordToEdit]);
+  }, [isOpen, recordToEdit, initialType, initialPersonName]);
+
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [showSuggestions]);
 
   if (!isOpen) return null;
+
+  const amountNum = parseFloat(amount);
 
   const validate = () => {
     const tempErrors: Record<string, string> = {};
@@ -58,9 +108,10 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
       tempErrors.personName = 'Person name is required.';
     }
 
-    const amountNum = parseFloat(amount);
     if (!amount || isNaN(amountNum) || amountNum <= 0) {
       tempErrors.amount = 'Amount must be greater than 0.';
+    } else if (recordToEdit && amountNum < (recordToEdit.amountPaid || 0)) {
+      tempErrors.amount = `Amount cannot be less than already settled (${formatCurrency(recordToEdit.amountPaid || 0)}).`;
     }
 
     if (!date) {
@@ -68,7 +119,9 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
     }
 
     if (dueDate && date) {
-      if (new Date(dueDate) < new Date(date)) {
+      const dueD = parseYMDDate(dueDate);
+      const startD = parseYMDDate(date);
+      if (dueD && startD && dueD < startD) {
         tempErrors.dueDate = 'Due date cannot be before the start date.';
       }
     }
@@ -83,10 +136,14 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
 
     setIsSubmitting(true);
 
+    const canonicalName = recordToEdit
+      ? personName.trim()
+      : resolveCanonicalPersonName(visibleRecords, personName, type);
+
     const payload = {
       type,
-      personName: personName.trim(),
-      amount: parseFloat(amount),
+      personName: canonicalName,
+      amount: amountNum,
       amountPaid: recordToEdit ? recordToEdit.amountPaid : 0,
       date,
       dueDate: dueDate || undefined,
@@ -119,9 +176,14 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-855">
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
-            {recordToEdit ? '✏️ Edit Payment Record' : '💸 Record Payment Transaction'}
+            {recordToEdit
+              ? '✏️ Edit Transaction'
+              : matchedExistingPerson
+                ? `💸 Add Amount for ${matchedExistingPerson.personName}`
+                : '💸 Record Money Transaction'}
           </h3>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
           >
@@ -168,22 +230,155 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Person Name */}
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-550 mb-2 uppercase tracking-wider">
-                👤 Person Name *
+          {/* Searchable Person Selection / Entry */}
+          <div ref={pickerRef} className="relative">
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wider">
+                👤 {recordToEdit ? 'Person Name *' : 'Search Existing or Enter New Person *'}
               </label>
+              {!recordToEdit && allPeopleInDirection.length > 0 && personName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPersonName('');
+                    setShowSuggestions(true);
+                  }}
+                  className="text-[10px] font-bold text-indigo-500 hover:underline cursor-pointer"
+                >
+                  Switch person
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={personName}
-                onChange={(e) => setPersonName(e.target.value)}
-                placeholder="e.g. Rahul, Friend, John"
+                onFocus={() => !recordToEdit && setShowSuggestions(true)}
+                onChange={(e) => {
+                  setPersonName(e.target.value);
+                  if (!recordToEdit) setShowSuggestions(true);
+                }}
+                placeholder={
+                  allPeopleInDirection.length > 0
+                    ? 'Search existing person or type a new name...'
+                    : 'e.g. Rahul, Friend, John'
+                }
                 className={`w-full rounded-xl border ${
-                  errors.personName ? 'border-red-500 focus:ring-red-500/10' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/10'
-                } bg-transparent py-2.5 px-3.5 outline-none focus:ring-4 text-slate-950 dark:text-white transition-all`}
+                  errors.personName
+                    ? 'border-red-500 focus:ring-red-500/10'
+                    : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/10'
+                } bg-transparent py-2.5 pl-9 pr-3.5 outline-none focus:ring-4 text-slate-950 dark:text-white transition-all`}
               />
-              {errors.personName && <p className="text-red-500 text-[10px] mt-1 font-semibold">{errors.personName}</p>}
+            </div>
+            {errors.personName && <p className="text-red-500 text-[10px] mt-1 font-semibold">{errors.personName}</p>}
+
+            {/* Existing People Search Dropdown */}
+            {!recordToEdit && showSuggestions && (matchingPeople.length > 0 || personName.trim()) && (
+              <div className="absolute z-40 mt-1.5 w-full max-h-52 overflow-y-auto rounded-xl bg-white dark:bg-[#111521] border border-slate-200 dark:border-slate-700/80 shadow-xl divide-y divide-slate-100 dark:divide-slate-800/70">
+                {matchingPeople.map((person) => (
+                  <button
+                    key={person.personKey}
+                    type="button"
+                    onClick={() => {
+                      setPersonName(person.personName);
+                      setShowSuggestions(false);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="block font-bold text-slate-900 dark:text-white truncate">
+                          {person.personName}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                          {person.records.length} record{person.records.length !== 1 ? 's' : ''} · Total {formatCurrency(person.totalAmount)}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">
+                      Due: {formatCurrency(person.remainingAmount)}
+                    </span>
+                  </button>
+                ))}
+
+                {personName.trim() && !matchedExistingPerson && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSuggestions(false)}
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300"
+                  >
+                    <UserPlus className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                    <span>
+                      Add new person: <strong>&ldquo;{personName.trim()}&rdquo;</strong>
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Existing Person Summary Banner */}
+          {matchedExistingPerson && (
+            <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200/80 dark:border-indigo-800/40 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Existing Person Selected: {matchedExistingPerson.personName}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  No duplicate entry
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-indigo-200/50 dark:border-indigo-800/30 text-[10px]">
+                <div>
+                  <span className="block text-slate-500 dark:text-slate-400">Existing Total</span>
+                  <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                    {formatCurrency(matchedExistingPerson.totalAmount)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-slate-500 dark:text-slate-400">
+                    {type === 'receive' ? 'Received' : 'Paid'}
+                  </span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {formatCurrency(matchedExistingPerson.totalPaid)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-slate-500 dark:text-slate-400">Outstanding</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                    {formatCurrency(matchedExistingPerson.remainingAmount)}
+                  </span>
+                </div>
+              </div>
+              {!isNaN(amountNum) && amountNum > 0 && (
+                <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 pt-1">
+                  Updated Total after this entry: {formatCurrency(matchedExistingPerson.totalAmount + amountNum)}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Amount / Additional Amount */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-555 mb-2 uppercase tracking-wider">
+                💰 {matchedExistingPerson ? 'Additional Amount *' : 'Amount *'}
+              </label>
+              <input
+                type="number"
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+                className={`w-full rounded-xl border ${
+                  errors.amount ? 'border-red-500 focus:ring-red-500/10' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/10'
+                } bg-transparent py-2.5 px-3.5 outline-none text-slate-955 dark:text-white transition-all`}
+              />
+              {errors.amount && <p className="text-red-500 text-[10px] mt-1 font-semibold">{errors.amount}</p>}
             </div>
 
             {/* Note / Reason */}
@@ -202,24 +397,6 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Amount */}
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-555 mb-2 uppercase tracking-wider">
-                💰 Amount *
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className={`w-full rounded-xl border ${
-                  errors.amount ? 'border-red-500 focus:ring-red-500/10' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
-                } bg-transparent py-2.5 px-3.5 outline-none text-slate-955 dark:text-white transition-all`}
-              />
-              {errors.amount && <p className="text-red-500 text-[10px] mt-1 font-semibold">{errors.amount}</p>}
-            </div>
-
             {/* Date */}
             <div>
               <DatePickerField
@@ -230,16 +407,16 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
                 error={errors.date}
               />
             </div>
-          </div>
 
-          {/* Expected Return / Due Date */}
-          <div>
-            <DatePickerField
-              label={`📆 ${type === 'receive' ? 'Expected Return Date' : 'Due Date'} (Optional)`}
-              value={dueDate}
-              onChange={setDueDate}
-              error={errors.dueDate}
-            />
+            {/* Expected Return / Due Date */}
+            <div>
+              <DatePickerField
+                label={`📆 ${type === 'receive' ? 'Expected Return' : 'Due Date'} (Optional)`}
+                value={dueDate}
+                onChange={setDueDate}
+                error={errors.dueDate}
+              />
+            </div>
           </div>
 
           {/* Footer Actions */}
@@ -248,19 +425,18 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-xs hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
             >
-              {isSubmitting ? 'Saving...' : recordToEdit ? 'Save Changes' : 'Record Transaction'}
+              {isSubmitting ? 'Saving...' : recordToEdit ? 'Save Changes' : matchedExistingPerson ? 'Add Amount' : 'Save Record'}
             </button>
           </div>
-
         </form>
       </div>
     </div>
