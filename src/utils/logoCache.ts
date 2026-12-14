@@ -5,6 +5,8 @@ const LOGO_FAILED_SESSION_KEY = 'fridaytrack_logo_failed_session_v1';
 
 const KNOWN_BROKEN_URL_PATTERNS = [
   /nipponindiamf\.com/i,
+  /nipponsilver\.com/i,
+  /jioblackrockliquid\.com/i,
   /assets\.parqet\.com\/logos\/isin\/INF/i,
 ];
 

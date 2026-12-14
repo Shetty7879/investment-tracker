@@ -4,7 +4,7 @@ import { useApp } from '../contexts/AppContext';
 import type { Investment, AssetType, BrokerType } from '../types';
 import { X, RefreshCw } from 'lucide-react';
 import { Stepper } from './stepper';
-import { DatePickerField } from './calendar-9';
+import { DatePickerField, formatYMDDate, normalizeYMDString, parseYMDDate } from './calendar-9';
 import { AssetLogo } from './AssetLogo';
 import {
   buildPreciousMetalPayloadFields,
@@ -103,7 +103,10 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   const [customBroker, setCustomBroker] = useState('');
   const [quantity, setQuantity] = useState('');
   const [buyPrice, setBuyPrice] = useState('');
-  const [buyDate, setBuyDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const getTodayYMD = () => formatYMDDate(new Date());
+  const fdSkipNextAutoCalcRef = useRef(false);
+
+  const [buyDate, setBuyDate] = useState(getTodayYMD);
   const [notes, setNotes] = useState('');
 
   // ── Mutual Fund-specific fields ───────────────────────────────────
@@ -132,17 +135,21 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
 
   // Auto-calculate FD Maturity Date when Start Date or Tenure changes
   React.useEffect(() => {
+    if (fdSkipNextAutoCalcRef.current) {
+      fdSkipNextAutoCalcRef.current = false;
+      return;
+    }
     if (type === 'Fixed Deposit' && buyDate) {
       const y = parseInt(fdTenureYears || '0', 10);
       const m = parseInt(fdTenureMonths || '0', 10);
       const d = parseInt(fdTenureDays || '0', 10);
       if (!isNaN(y) && !isNaN(m) && !isNaN(d) && (y > 0 || m > 0 || d > 0)) {
-        const date = new Date(buyDate);
-        if (!isNaN(date.getTime())) {
+        const date = parseYMDDate(buyDate);
+        if (date) {
           if (y > 0) date.setFullYear(date.getFullYear() + y);
           if (m > 0) date.setMonth(date.getMonth() + m);
           if (d > 0) date.setDate(date.getDate() + d);
-          setFdMaturityDate(date.toISOString().split('T')[0]);
+          setFdMaturityDate(formatYMDDate(date));
         }
       }
     }
@@ -232,7 +239,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   const [sharesPerLot, setSharesPerLot] = useState('');
   const [allottedLots, setAllottedLots] = useState('');
   const [allotmentStatus, setAllotmentStatus] = useState<AllotmentStatusType>('Applied');
-  const [applicationDate, setApplicationDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [applicationDate, setApplicationDate] = useState(getTodayYMD);
   const [listingDate, setListingDate] = useState('');
 
   // ── UI state ───────────────────────────────────────────────────────
@@ -370,14 +377,15 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         };
         setAllotmentStatus(statusMap[legacyStatus] || 'Applied');
         setApplicationDate(
-          investmentToEdit.applicationDate || investmentToEdit.buyDate || investmentToEdit.purchaseDate ||
-          new Date().toISOString().split('T')[0]
+          normalizeYMDString(
+            investmentToEdit.applicationDate || investmentToEdit.buyDate || investmentToEdit.purchaseDate
+          ) || getTodayYMD()
         );
-        setListingDate(investmentToEdit.listingDate || '');
+        setListingDate(normalizeYMDString(investmentToEdit.listingDate));
         // Reset standard fields (not used for IPO)
         setQuantity('');
         setBuyPrice('');
-        setBuyDate(new Date().toISOString().split('T')[0]);
+        setBuyDate(getTodayYMD());
       } else {
         const qtyVal = investmentToEdit.quantity ?? investmentToEdit.units ?? 0;
         const priceVal = investmentToEdit.buyPricePerGram ?? investmentToEdit.buyPrice ?? investmentToEdit.nav ?? 0;
@@ -385,7 +393,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         setQuantity(qtyVal ? qtyVal.toString() : '');
         setBuyPrice(priceVal ? priceVal.toString() : '');
         setBuyDate(
-          investmentToEdit.buyDate || investmentToEdit.purchaseDate || new Date().toISOString().split('T')[0]
+          normalizeYMDString(investmentToEdit.buyDate || investmentToEdit.purchaseDate) || getTodayYMD()
         );
 
         if (resolvedType === 'Mutual Fund') {
@@ -439,7 +447,9 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           setFdTenureMonths(investmentToEdit.tenureMonths !== undefined ? investmentToEdit.tenureMonths.toString() : '0');
           setFdTenureDays(investmentToEdit.tenureDays !== undefined ? investmentToEdit.tenureDays.toString() : '0');
           setFdMaturityAmount(investmentToEdit.maturityAmount ? investmentToEdit.maturityAmount.toString() : '');
-          setFdMaturityDate(investmentToEdit.maturityDate || '');
+          const savedMaturity = normalizeYMDString(investmentToEdit.maturityDate);
+          fdSkipNextAutoCalcRef.current = Boolean(savedMaturity);
+          setFdMaturityDate(savedMaturity);
           setFdCompoundingFrequency(investmentToEdit.compoundingFrequency || 'Quarterly');
         } else {
           setMfUnits('');
@@ -458,7 +468,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         setSharesPerLot('');
         setAllottedLots('');
         setAllotmentStatus('Applied');
-        setApplicationDate(new Date().toISOString().split('T')[0]);
+        setApplicationDate(getTodayYMD());
         setListingDate('');
       }
     } else {
@@ -474,7 +484,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
       setCustomBroker('');
       setQuantity('');
       setBuyPrice('');
-      setBuyDate(new Date().toISOString().split('T')[0]);
+      setBuyDate(getTodayYMD());
       setNotes('');
       setWeightUnit('g');
       setCommodityCharges('0');
@@ -494,7 +504,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
       setSharesPerLot('');
       setAllottedLots('');
       setAllotmentStatus('Applied');
-      setApplicationDate(new Date().toISOString().split('T')[0]);
+      setApplicationDate(getTodayYMD());
       setListingDate('');
 
       setMfUnits('');
@@ -636,7 +646,9 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           errs.fdTenure = 'At least one tenure value must be greater than 0.';
         }
         if (fdMaturityDate && buyDate) {
-          if (new Date(fdMaturityDate) < new Date(buyDate)) {
+          const matD = parseYMDDate(fdMaturityDate);
+          const startD = parseYMDDate(buyDate);
+          if (matD && startD && matD < startD) {
             errs.fdMaturityDate = 'Maturity Date cannot be before the Start/Deposit Date.';
           }
         }

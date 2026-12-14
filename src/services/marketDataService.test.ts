@@ -3,6 +3,7 @@ import {
   fetchMarketPrices,
   resetMarketPriceCooldowns,
 } from './marketDataService';
+import marketProxyHandler from '../../api/market/[...path]';
 import { calculateTotalInvested } from './portfolioCalculationService';
 import type { Investment, Transaction } from '../types';
 
@@ -125,5 +126,56 @@ describe('marketDataService & fallback safety', () => {
     ];
 
     expect(calculateTotalInvested(invs, txs)).toBe(4000);
+  });
+
+  it('retries transient HTTP 503 once before succeeding and validates /api/market Vercel handler fallback', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'content-type': 'application/json' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          chart: {
+            result: [
+              {
+                meta: {
+                  currency: 'INR',
+                  symbol: 'BSE.NS',
+                  exchangeName: 'NSI',
+                  fullExchangeName: 'NSE',
+                  marketState: 'REGULAR',
+                  regularMarketPrice: 4120,
+                  chartPreviousClose: 4000,
+                },
+              },
+            ],
+          },
+        }),
+      });
+    globalThis.fetch = fetchMock as any;
+
+    const prices = await fetchMarketPrices([{ symbol: 'BSE', category: 'Stocks' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(prices.BSE?.price).toBe(4120);
+    expect(prices.BSE?.marketState).toBe('open');
+
+    // Vercel serverless handler rejects non-chart paths
+    let endedBody = '';
+    const badRes: any = {
+      statusCode: 0,
+      setHeader: () => {},
+      end: (b: string) => {
+        endedBody = b;
+      },
+    };
+    await marketProxyHandler({ url: '/api/market/v7/finance/quote?symbols=BSE.NS' } as any, badRes);
+    expect(badRes.statusCode).toBe(400);
+    expect(endedBody).toContain('Unsupported');
   });
 });

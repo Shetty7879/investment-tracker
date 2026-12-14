@@ -1,4 +1,4 @@
-import { buildLogoCacheKey, getCachedLogo, cacheLogo, isLogoFailed } from './logoCache';
+import { buildLogoCacheKey, getCachedLogo, isLogoFailed } from './logoCache';
 
 export interface ResolveLogoParams {
   name?: string;
@@ -374,9 +374,10 @@ export const KNOWN_SECURITIES_DICTIONARY: { pattern: RegExp; security: SecurityM
   // ETFs
   { pattern: /nifty\s*50\s*bees|niftybees/i, security: { name: 'Nippon India Nifty 50 BeES', symbol: 'NIFTYBEES', isin: 'INF204KB14I2', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /gold\s*bees|goldbees/i, security: { name: 'Nippon India Gold BeES', symbol: 'GOLDBEES', isin: 'INF204KB17I5', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
-  { pattern: /silver\s*bees|silverbees/i, security: { name: 'Nippon India Silver BeES', symbol: 'SILVERBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /silver\s*bees|silverbees|nippon\s*(india\s*)?silver/i, security: { name: 'Nippon India Silver BeES', symbol: 'SILVERBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /bank\s*bees|bankbees/i, security: { name: 'Nippon India Bank BeES', symbol: 'BANKBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /it\s*bees|itbees/i, security: { name: 'Nippon India IT BeES', symbol: 'ITBEES', domain: 'mf.nipponindiaim.com', exchange: 'NSE', assetType: 'ETFs' } },
+  { pattern: /jio\s*blackrock|jioblackrock/i, security: { name: 'JioBlackRock Mutual Fund', domain: 'jioblackrockamc.com', assetType: 'Mutual Funds' } },
   { pattern: /tata\s*gold/i, security: { name: 'Tata Gold ETF', symbol: 'TATAGOLD', domain: 'tatamutualfund.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /tata\s*silver/i, security: { name: 'Tata Silver ETF', symbol: 'TATASILV', domain: 'tatamutualfund.com', exchange: 'NSE', assetType: 'ETFs' } },
   { pattern: /dsp\s*silver/i, security: { name: 'DSP Silver ETF', symbol: 'SILVERETF', domain: 'dspim.com', exchange: 'NSE', assetType: 'ETFs' } },
@@ -604,13 +605,28 @@ const GOOGLE_FAVICON_UNSUPPORTED_DOMAINS = new Set([
   'www.bseindia.com',
 ]);
 
+const extractFaviconDomain = (url: string): string | null => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.includes('google.com') && parsed.pathname.includes('/s2/favicons')) {
+      return (parsed.searchParams.get('domain') || '').toLowerCase() || null;
+    }
+    if (parsed.hostname.includes('gstatic.com') && parsed.pathname.includes('/faviconV2')) {
+      const inner = parsed.searchParams.get('url');
+      if (inner) return new URL(inner).hostname.toLowerCase();
+    }
+    if (parsed.hostname.includes('icons.duckduckgo.com')) {
+      const match = parsed.pathname.match(/\/ip3\/([^/]+)\.ico/i);
+      return match ? decodeURIComponent(match[1]).toLowerCase() : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
+
 export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResolutionResult => {
   const explicitRaw = (params.logoUrl || params.logo_url || '').trim();
-  const hasUsableExplicitUrl =
-    explicitRaw.length > 0 &&
-    explicitRaw.length <= 1024 &&
-    /^https?:\/\/.+/i.test(explicitRaw) &&
-    !isLogoFailed(explicitRaw);
 
   const rawName = (params.name || params.assetName || '').trim();
   const originalSymbol = (params.symbol || '').trim().toUpperCase();
@@ -629,6 +645,22 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
   const meta = findSecurityMetadata(rawName, rawSymbol, rawIsin, assetTypeRaw, effectiveProvider);
   if (!rawSymbol && meta.symbol) rawSymbol = meta.symbol;
   if (!rawIsin && meta.isin) rawIsin = meta.isin;
+
+  const explicitFaviconDom = explicitRaw ? extractFaviconDomain(explicitRaw) : null;
+  const isStaleGuessedExplicitFavicon = Boolean(
+    explicitFaviconDom &&
+      meta.domain &&
+      explicitFaviconDom !== meta.domain.toLowerCase() &&
+      explicitFaviconDom !== `www.${meta.domain.toLowerCase()}` &&
+      `www.${explicitFaviconDom}` !== meta.domain.toLowerCase()
+  );
+
+  const hasUsableExplicitUrl =
+    explicitRaw.length > 0 &&
+    explicitRaw.length <= 1024 &&
+    /^https?:\/\/.+/i.test(explicitRaw) &&
+    !isLogoFailed(explicitRaw) &&
+    !isStaleGuessedExplicitFavicon;
 
   const effectiveExchange = rawExchange || meta.exchange || '';
   const cacheKey = buildLogoCacheKey({

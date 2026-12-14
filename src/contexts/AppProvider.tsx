@@ -18,6 +18,7 @@ import {
 import { discoverDividendsForHoldings } from '../services/dividendService';
 import { resolveCompanyLogo, saveCompanyLogo } from '../services/companyLogoService';
 import { computeUpdatedInitialTransactionAmount, isDigitalGoldOrSilverType } from '../utils/commodityForm';
+import { formatYMDDate, normalizeYMDString } from '../components/calendar-9';
 import type { ProfileData as UserProfile } from '../components/ui/edit-profile';
 import { AppContext } from './AppContext';
 import type { ToastData, OwnerFilterType, DataTypeFilterType } from './AppContext';
@@ -372,7 +373,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // CRUD for Investments (User additions set isDemo: false and default owner to Me)
   const addInvestment = async (inv: Omit<Investment, 'id'>) => {
-    const buyDate = inv.buyDate || inv.purchaseDate || new Date().toISOString().split('T')[0];
+    const buyDate = normalizeYMDString(inv.buyDate || inv.purchaseDate) || formatYMDDate(new Date());
     const category = inv.category || inv.assetType || 'Stocks';
 
     const existingLogoUrl = (inv.logoUrl || inv.logo_url || '').trim();
@@ -481,7 +482,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return inv;
     });
 
-    const buyDate = updated.buyDate || updated.purchaseDate || new Date().toISOString().split('T')[0];
+    const buyDate = normalizeYMDString(updated.buyDate || updated.purchaseDate) || formatYMDDate(new Date());
     const parentTxs = transactions.filter(t => t.investmentId === updated.id);
     const initialTx = parentTxs.find(t => t.type === 'BUY');
     const amt = computeUpdatedInitialTransactionAmount({
