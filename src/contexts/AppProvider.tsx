@@ -747,6 +747,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const replaceMoneyRecords = async (nextMoney: MoneyRecord[], toastMessage?: string) => {
+    const success = await syncWithCloud(investments, transactions, goals, nextMoney);
+    if (success) {
+      setMoneyRecords(nextMoney);
+      if (toastMessage) {
+        showToast(toastMessage, 'success');
+      }
+    }
+  };
+
   const markMoneyRecordReceived = async (id: string) => {
     const nextMoney = moneyRecords.map(r => r.id === id ? {
       ...r,
@@ -1318,6 +1328,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         moneyRecords,
         addMoneyRecord,
         updateMoneyRecord,
+        replaceMoneyRecords,
         deleteMoneyRecord,
         markMoneyRecordReceived,
         dividends,

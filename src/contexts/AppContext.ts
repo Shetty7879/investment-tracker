@@ -35,6 +35,7 @@ export interface AppContextType {
   moneyRecords: MoneyRecord[];
   addMoneyRecord: (record: Omit<MoneyRecord, 'id' | 'createdAt' | 'updatedAt'>) => void;
   updateMoneyRecord: (record: MoneyRecord) => void;
+  replaceMoneyRecords: (records: MoneyRecord[], toastMessage?: string) => void;
   deleteMoneyRecord: (id: string) => void;
   markMoneyRecordReceived: (id: string) => void;
   dividends: Dividend[];

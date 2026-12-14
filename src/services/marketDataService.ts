@@ -16,6 +16,9 @@ export interface MarketPriceData {
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
 const AUTH_ERROR_COOLDOWN_MS = 10 * 60 * 1000;
 const UNAVAILABLE_COOLDOWN_MS = 5 * 60 * 1000;
+const SYMBOL_NOT_FOUND_COOLDOWN_MS = 15 * 60 * 1000;
+const SYMBOL_UNAVAILABLE_COOLDOWN_MS = 5 * 60 * 1000;
+const FRESH_QUOTE_TTL_MS = 60 * 1000;
 const REQUEST_TIMEOUT_MS = 6000;
 const MAX_CONCURRENCY = 5;
 
@@ -23,18 +26,31 @@ let rateLimitCooldownUntil = 0;
 let authErrorCooldownUntil = 0;
 let unavailableCooldownUntil = 0;
 
+const symbolFailureCooldowns = new Map<string, number>();
+const recentQuoteCache = new Map<string, { data: MarketPriceData; expiresAt: number }>();
+
 /**
- * Resets module cooldown timers (intended for tests).
+ * Resets module cooldown timers & symbol caches (intended for tests).
  */
 export const resetMarketPriceCooldowns = (): void => {
   rateLimitCooldownUntil = 0;
   authErrorCooldownUntil = 0;
   unavailableCooldownUntil = 0;
+  symbolFailureCooldowns.clear();
+  recentQuoteCache.clear();
+};
+
+export const isSymbolInFailureCooldown = (yahooSymbol: string): boolean => {
+  const until = symbolFailureCooldowns.get(yahooSymbol.toUpperCase()) || 0;
+  return Date.now() < until;
 };
 
 type FetchOutcome =
   | { ok: true; data: Omit<MarketPriceData, 'source' | 'status'> & { source: string } }
-  | { ok: false; kind: 'rate_limit' | 'auth' | 'html_fallback' | 'not_found' | 'network' };
+  | {
+      ok: false;
+      kind: 'rate_limit' | 'auth' | 'route_unavailable' | 'not_found' | 'zero_or_empty' | 'network';
+    };
 
 async function fetchJsonWithTimeout(url: string): Promise<{
   status: number;
@@ -57,8 +73,12 @@ async function fetchJsonWithTimeout(url: string): Promise<{
     }
 
     let json: any = null;
-    if (response.ok) {
-      json = await response.json();
+    try {
+      if (response.ok || contentType.includes('application/json')) {
+        json = await response.json();
+      }
+    } catch {
+      json = null;
     }
     return { status: response.status, ok: response.ok, contentType, json };
   } finally {
@@ -67,15 +87,24 @@ async function fetchJsonWithTimeout(url: string): Promise<{
 }
 
 function parseChartResponse(rawJson: any, viaProxyFallback: boolean): FetchOutcome {
-  const payload = viaProxyFallback && typeof rawJson?.contents === 'string'
-    ? JSON.parse(rawJson.contents)
-    : rawJson;
+  let payload = rawJson;
+  if (viaProxyFallback && typeof rawJson?.contents === 'string') {
+    try {
+      payload = JSON.parse(rawJson.contents);
+    } catch {
+      return { ok: false, kind: 'network' };
+    }
+  }
+
+  if (payload?.chart?.error) {
+    return { ok: false, kind: 'not_found' };
+  }
 
   const meta = payload?.chart?.result?.[0]?.meta;
   const price = meta?.regularMarketPrice;
 
   if (typeof price !== 'number' || !isFinite(price) || isNaN(price) || price <= 0) {
-    return { ok: false, kind: 'not_found' };
+    return { ok: false, kind: 'zero_or_empty' };
   }
 
   const prevClose =
@@ -118,11 +147,11 @@ async function fetchSymbolChartQuote(
   yahooSymbol: string,
   endpointKind: 'local_proxy' | 'cors_proxy'
 ): Promise<FetchOutcome> {
-  const chartPath = `/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1d`;
+  const encodedSym = encodeURIComponent(yahooSymbol);
   const url =
     endpointKind === 'local_proxy'
-      ? `/api/market${chartPath}`
-      : `https://api.allorigins.win/get?url=${encodeURIComponent(`https://query1.finance.yahoo.com${chartPath}`)}`;
+      ? `/api/market?symbol=${encodedSym}&interval=1d&range=1d`
+      : `https://api.allorigins.win/get?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodedSym}?interval=1d&range=1d`)}`;
 
   const maxAttempts = 2;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -130,7 +159,7 @@ async function fetchSymbolChartQuote(
       const res = await fetchJsonWithTimeout(url);
 
       if (res.contentType.includes('text/html')) {
-        return { ok: false, kind: 'html_fallback' };
+        return { ok: false, kind: 'route_unavailable' };
       }
       if (res.status === 429) {
         return { ok: false, kind: 'rate_limit' };
@@ -139,7 +168,11 @@ async function fetchSymbolChartQuote(
         return { ok: false, kind: 'auth' };
       }
       if (res.status === 404) {
-        return { ok: false, kind: 'not_found' };
+        const isYahooJsonNotFound =
+          res.json?.source === 'yahoo' ||
+          Boolean(res.json?.chart?.error) ||
+          res.json?.upstreamStatus === 404;
+        return { ok: false, kind: isYahooJsonNotFound ? 'not_found' : 'route_unavailable' };
       }
       if (!res.ok) {
         if (res.status >= 500 && attempt < maxAttempts) continue;
@@ -156,10 +189,34 @@ async function fetchSymbolChartQuote(
   return { ok: false, kind: 'network' };
 }
 
+function recordSymbolOutcome(
+  yahooSymbol: string,
+  outcome: FetchOutcome,
+  yahooQuoteMap: Map<string, MarketPriceData>
+): void {
+  const key = yahooSymbol.toUpperCase();
+  if (outcome.ok) {
+    const quote: MarketPriceData = { ...outcome.data, status: 'live' };
+    yahooQuoteMap.set(yahooSymbol, quote);
+    recentQuoteCache.set(key, {
+      data: quote,
+      expiresAt: Date.now() + FRESH_QUOTE_TTL_MS,
+    });
+    symbolFailureCooldowns.delete(key);
+    return;
+  }
+
+  if (outcome.kind === 'not_found') {
+    symbolFailureCooldowns.set(key, Date.now() + SYMBOL_NOT_FOUND_COOLDOWN_MS);
+  } else if (outcome.kind === 'zero_or_empty') {
+    symbolFailureCooldowns.set(key, Date.now() + SYMBOL_UNAVAILABLE_COOLDOWN_MS);
+  }
+}
+
 /**
- * Fetches live market quotes using Yahoo Finance v8 chart API via same-origin `/api/market`
- * proxy first, falling back to a CORS proxy only if `/api/market` is unavailable.
- * Never fabricates prices and pauses repeated polling cleanly when all providers fail.
+ * Fetches live market quotes using Yahoo Finance v8 chart API via `/api/market?symbol=...`,
+ * handling invalid or unquoted symbols individually without blocking other valid holdings.
+ * Never fabricates prices and enforces per-symbol and provider cooldowns.
  */
 export const fetchMarketPrices = async (
   holdingsList: { symbol: string; category: AssetType }[]
@@ -180,18 +237,33 @@ export const fetchMarketPrices = async (
     }
   });
 
-  const yahooSymbols = Array.from(new Set(symbolMap.values()));
-  if (yahooSymbols.length === 0) return {};
+  const uniqueYahooSymbols = Array.from(new Set(symbolMap.values()));
+  if (uniqueYahooSymbols.length === 0) return {};
 
   const yahooQuoteMap = new Map<string, MarketPriceData>();
+  const symbolsToFetch: string[] = [];
+
+  for (const sym of uniqueYahooSymbols) {
+    const key = sym.toUpperCase();
+    const cached = recentQuoteCache.get(key);
+    if (cached && now < cached.expiresAt) {
+      yahooQuoteMap.set(sym, cached.data);
+      continue;
+    }
+    if (isSymbolInFailureCooldown(sym)) {
+      continue;
+    }
+    symbolsToFetch.push(sym);
+  }
+
   let localProxyHealthy = true;
   let corsProxyHealthy = true;
   let rateLimitHit = false;
   let authHit = false;
   let anyTransportFailure = false;
 
-  for (let i = 0; i < yahooSymbols.length; i += MAX_CONCURRENCY) {
-    const batch = yahooSymbols.slice(i, i + MAX_CONCURRENCY);
+  for (let i = 0; i < symbolsToFetch.length; i += MAX_CONCURRENCY) {
+    const batch = symbolsToFetch.slice(i, i + MAX_CONCURRENCY);
 
     if (localProxyHealthy) {
       const outcomes = await Promise.all(
@@ -202,12 +274,11 @@ export const fetchMarketPrices = async (
       const retryViaCors: string[] = [];
 
       for (const { sym, outcome } of outcomes) {
-        if (outcome.ok) {
-          yahooQuoteMap.set(sym, { ...outcome.data, status: 'live' });
-        } else {
+        recordSymbolOutcome(sym, outcome, yahooQuoteMap);
+        if (!outcome.ok) {
           if (outcome.kind === 'rate_limit') rateLimitHit = true;
           if (outcome.kind === 'auth') authHit = true;
-          if (outcome.kind === 'html_fallback' || outcome.kind === 'network') {
+          if (outcome.kind === 'route_unavailable' || outcome.kind === 'network') {
             batchTransportFails++;
             anyTransportFailure = true;
             retryViaCors.push(sym);
@@ -221,8 +292,9 @@ export const fetchMarketPrices = async (
 
       if (retryViaCors.length > 0 && corsProxyHealthy && !rateLimitHit && !authHit) {
         const firstProbe = await fetchSymbolChartQuote(retryViaCors[0], 'cors_proxy');
-        if (firstProbe.ok) {
-          yahooQuoteMap.set(retryViaCors[0], { ...firstProbe.data, status: 'live' });
+        recordSymbolOutcome(retryViaCors[0], firstProbe, yahooQuoteMap);
+
+        if (firstProbe.ok || firstProbe.kind === 'not_found' || firstProbe.kind === 'zero_or_empty') {
           const restOutcomes = await Promise.all(
             retryViaCors.slice(1).map(async (sym) => ({
               sym,
@@ -230,19 +302,15 @@ export const fetchMarketPrices = async (
             }))
           );
           for (const { sym, outcome } of restOutcomes) {
-            if (outcome.ok) {
-              yahooQuoteMap.set(sym, { ...outcome.data, status: 'live' });
-            } else if (outcome.kind === 'rate_limit') {
-              rateLimitHit = true;
-            } else if (outcome.kind === 'auth') {
-              authHit = true;
-            }
+            recordSymbolOutcome(sym, outcome, yahooQuoteMap);
+            if (!outcome.ok && outcome.kind === 'rate_limit') rateLimitHit = true;
+            if (!outcome.ok && outcome.kind === 'auth') authHit = true;
           }
         } else {
           corsProxyHealthy = false;
           if (firstProbe.kind === 'rate_limit') rateLimitHit = true;
           if (firstProbe.kind === 'auth') authHit = true;
-          if (firstProbe.kind === 'network' || firstProbe.kind === 'html_fallback') {
+          if (firstProbe.kind === 'network' || firstProbe.kind === 'route_unavailable') {
             anyTransportFailure = true;
           }
         }
@@ -253,12 +321,11 @@ export const fetchMarketPrices = async (
       );
       let batchFails = 0;
       for (const { sym, outcome } of outcomes) {
-        if (outcome.ok) {
-          yahooQuoteMap.set(sym, { ...outcome.data, status: 'live' });
-        } else {
+        recordSymbolOutcome(sym, outcome, yahooQuoteMap);
+        if (!outcome.ok) {
           if (outcome.kind === 'rate_limit') rateLimitHit = true;
           if (outcome.kind === 'auth') authHit = true;
-          if (outcome.kind === 'network' || outcome.kind === 'html_fallback') {
+          if (outcome.kind === 'network' || outcome.kind === 'route_unavailable') {
             batchFails++;
             anyTransportFailure = true;
           }
@@ -274,7 +341,7 @@ export const fetchMarketPrices = async (
     }
   }
 
-  if (yahooQuoteMap.size === 0) {
+  if (yahooQuoteMap.size === 0 && symbolsToFetch.length > 0) {
     if (rateLimitHit) {
       rateLimitCooldownUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
       console.warn('fetchMarketPrices: rate limited (HTTP 429). Pausing live price requests for 2 minutes.');
