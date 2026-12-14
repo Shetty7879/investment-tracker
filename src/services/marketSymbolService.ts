@@ -36,6 +36,7 @@ const SYMBOL_MAPPINGS: Record<string, string> = {
   // BSE
   'BSE': 'BSE.NS',
   'BSE.NS': 'BSE.NS',
+  'BSE.BO': 'BSE.NS',
   'BSE LTD': 'BSE.NS',
   'BSE LIMITED': 'BSE.NS',
 

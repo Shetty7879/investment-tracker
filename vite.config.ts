@@ -19,7 +19,16 @@ export default defineConfig({
       '/api/market': {
         target: 'https://query1.finance.yahoo.com',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/market/, '')
+        rewrite: (path) => {
+          const url = new URL(path, 'http://localhost');
+          const symbol = url.searchParams.get('symbol');
+          if (symbol) {
+            url.searchParams.delete('symbol');
+            const qs = url.searchParams.toString();
+            return `/v8/finance/chart/${encodeURIComponent(symbol)}${qs ? `?${qs}` : ''}`;
+          }
+          return path.replace(/^\/api\/market/, '');
+        }
       }
     }
   }
