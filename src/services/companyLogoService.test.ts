@@ -288,4 +288,22 @@ describe('companyLogoService', () => {
     expect(allFailedRes.source).toBe('fallback');
     expect(allFailedRes.initials).toBe('BL');
   });
+
+  it('rejects stale speculative nipponsilver.com and jioblackrockliquid.com DB URLs and uses verified domains instead', () => {
+    const nipponSilver = resolveCompanyLogo({
+      name: 'Nippon Silver',
+      assetType: 'ETFs',
+      logoUrl: 'https://www.google.com/s2/favicons?domain=nipponsilver.com&sz=128',
+    });
+    expect(nipponSilver.candidateUrls.some((u) => u.includes('nipponsilver.com'))).toBe(false);
+    expect(nipponSilver.candidateUrls.some((u) => u.includes('mf.nipponindiaim.com'))).toBe(true);
+
+    const jioLiquid = resolveCompanyLogo({
+      name: 'JioBlackRock Liquid',
+      assetType: 'Stocks',
+      logoUrl: 'https://www.google.com/s2/favicons?domain=jioblackrockliquid.com&sz=128',
+    });
+    expect(jioLiquid.candidateUrls.some((u) => u.includes('jioblackrockliquid.com'))).toBe(false);
+    expect(jioLiquid.candidateUrls.some((u) => u.includes('jioblackrockamc.com'))).toBe(true);
+  });
 });
