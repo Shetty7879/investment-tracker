@@ -3,6 +3,7 @@ import type { HoldingMetrics } from '../services/portfolioCalculationService';
 import type { Investment, Transaction } from '../types';
 import { getInvestmentAge } from './calculations';
 import { findSecurityMetadata } from './logoResolver';
+import { formatCommodityWeight } from './commodityForm';
 
 export interface ConsolidatedHolding {
   holdingKey: string;
@@ -54,7 +55,7 @@ const REVERSE_TYPE_MAPPING: Record<string, string> = {
   'Other': 'Other'
 };
 
-export const formatQuantityWithUnit = (quantity: number = 0, category?: string, weightUnit?: string): string => {
+export const formatQuantityWithUnit = (quantity: number = 0, category?: string, _weightUnit?: string): string => {
   const cat = normalizeCategory(category);
   const qty = quantity || 0;
   const qtyStr = qty % 1 === 0 ? qty.toString() : qty.toFixed(2);
@@ -66,8 +67,7 @@ export const formatQuantityWithUnit = (quantity: number = 0, category?: string, 
     return `${qtyStr} ${qty === 1 ? 'Unit' : 'Units'}`;
   }
   if (cat === 'Digital Gold' || cat === 'Digital Silver' || cat === 'Digital Platinum') {
-    const unit = weightUnit || 'g';
-    return `${qtyStr} ${unit}`;
+    return formatCommodityWeight(qty, 'auto');
   }
   if (cat === 'IPOs') {
     return `${qtyStr} ${qty === 1 ? 'Share' : 'Shares'}`;

@@ -22,6 +22,12 @@ export interface DigitalGoldSummary {
   providerCount: number;
 }
 
+export interface PreciousMetalSummary extends DigitalGoldSummary {
+  totalAcquisitionCost: number;
+  totalCharges: number;
+  hasAvailableAvgPrice: boolean;
+}
+
 export interface FilterableHolding {
   category?: string;
   assetType?: string;
@@ -400,24 +406,27 @@ export function computeCategoryAllocation(params: {
 }
 
 /**
- * Computes Digital Gold specific acquisition & weight metrics (grams + Amount Invested ONLY).
+ * Computes Digital Gold or Digital Silver acquisition, charges & weight metrics.
  * Zero market valuation, returns, or profit/loss figures.
  */
-export function computeDigitalGoldSummary(
-  consolidatedHoldings: ConsolidatedHolding[]
-): DigitalGoldSummary {
-  const goldHoldings = consolidatedHoldings.filter((h) =>
-    matchesPortfolioCategoryTab(h, 'Digital Gold')
+export function computePreciousMetalSummary(
+  consolidatedHoldings: ConsolidatedHolding[],
+  metalCategory: 'Digital Gold' | 'Digital Silver'
+): PreciousMetalSummary {
+  const metalHoldings = consolidatedHoldings.filter((h) =>
+    matchesPortfolioCategoryTab(h, metalCategory)
   );
 
   let totalInvested = 0;
+  let totalAcquisitionCost = 0;
+  let totalCharges = 0;
   let remainingGrams = 0;
   let totalPurchasedGrams = 0;
   let totalSoldGrams = 0;
   let purchaseCount = 0;
   let providerCount = 0;
 
-  goldHoldings.forEach((h) => {
+  metalHoldings.forEach((h) => {
     const buys = h.transactions.filter((t) => t.type === 'BUY');
     const sells = h.transactions.filter((t) => t.type === 'SELL');
 
@@ -435,25 +444,111 @@ export function computeDigitalGoldSummary(
       providerCount += 1;
       remainingGrams += Math.max(0, h.currentQuantity || 0);
       totalInvested += Math.max(0, h.investedAmount || 0);
+
+      // Separate remaining asset acquisition cost (ex-charges) vs charges proportionally
+      if (h.transactions.length > 0) {
+        let lotQty = 0;
+        let lotExCost = 0;
+        let lotCharges = 0;
+        h.transactions.forEach((t) => {
+          if (t.type === 'BUY') {
+            const q = t.quantity || 0;
+            const c = Math.max(0, t.charges || 0);
+            const ex = t.amount > 0 ? t.amount : q * (t.price || 0);
+            lotQty += q;
+            lotExCost += ex;
+            lotCharges += c;
+          } else if (t.type === 'SELL' && lotQty > 0) {
+            const sellQ = Math.min(t.quantity || 0, lotQty);
+            const ratio = (lotQty - sellQ) / lotQty;
+            lotQty -= sellQ;
+            lotExCost *= ratio;
+            lotCharges *= ratio;
+          }
+        });
+        const ledgerSum = lotExCost + lotCharges;
+        if (ledgerSum > 0 && Math.abs(ledgerSum - (h.investedAmount || 0)) <= 1) {
+          totalAcquisitionCost += lotExCost;
+          totalCharges += lotCharges;
+        } else {
+          const fallbackCharges = Math.min(
+            Math.max(0, h.primaryInvestment?.charges || 0),
+            Math.max(0, h.investedAmount || 0)
+          );
+          totalAcquisitionCost += Math.max(0, (h.investedAmount || 0) - fallbackCharges);
+          totalCharges += fallbackCharges;
+        }
+      } else {
+        const fallbackCharges = Math.min(
+          Math.max(0, h.primaryInvestment?.charges || 0),
+          Math.max(0, h.investedAmount || 0)
+        );
+        totalAcquisitionCost += Math.max(0, (h.investedAmount || 0) - fallbackCharges);
+        totalCharges += fallbackCharges;
+      }
     }
   });
 
   const roundedInvested = safeRound(totalInvested);
+  const roundedAcquisition = safeRound(totalAcquisitionCost);
+  const roundedCharges = safeRound(totalCharges);
   const roundedRemaining = Math.round(remainingGrams * 10000) / 10000;
   const roundedPurchased = Math.round(totalPurchasedGrams * 10000) / 10000;
   const roundedSold = Math.round(totalSoldGrams * 10000) / 10000;
-  const avgPricePerGram =
-    roundedRemaining > 0 ? safeRound(roundedInvested / roundedRemaining) : 0;
+  const hasAvailableAvgPrice = roundedRemaining > 0 && roundedInvested > 0;
+  const avgPricePerGram = hasAvailableAvgPrice
+    ? safeRound(roundedInvested / roundedRemaining)
+    : 0;
 
   return {
     totalInvested: roundedInvested,
+    totalAcquisitionCost: roundedAcquisition,
+    totalCharges: roundedCharges,
     remainingGrams: roundedRemaining,
     totalPurchasedGrams: roundedPurchased,
     totalSoldGrams: roundedSold,
     avgPricePerGram,
+    hasAvailableAvgPrice,
     purchaseCount,
     providerCount,
   };
+}
+
+/**
+ * Computes Digital Gold specific acquisition & weight metrics (grams + Amount Invested ONLY).
+ * Zero market valuation, returns, or profit/loss figures.
+ */
+export function computeDigitalGoldSummary(
+  consolidatedHoldings: ConsolidatedHolding[]
+): DigitalGoldSummary {
+  const {
+    totalInvested,
+    remainingGrams,
+    totalPurchasedGrams,
+    totalSoldGrams,
+    avgPricePerGram,
+    purchaseCount,
+    providerCount,
+  } = computePreciousMetalSummary(consolidatedHoldings, 'Digital Gold');
+
+  return {
+    totalInvested,
+    remainingGrams,
+    totalPurchasedGrams,
+    totalSoldGrams,
+    avgPricePerGram,
+    purchaseCount,
+    providerCount,
+  };
+}
+
+/**
+ * Computes Digital Silver specific acquisition & weight metrics.
+ */
+export function computeDigitalSilverSummary(
+  consolidatedHoldings: ConsolidatedHolding[]
+): PreciousMetalSummary {
+  return computePreciousMetalSummary(consolidatedHoldings, 'Digital Silver');
 }
 
 const CANONICAL_APPLICATION_NAMES: Record<string, string> = {

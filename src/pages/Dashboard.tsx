@@ -40,12 +40,13 @@ import {
   computeApplicationBreakdown,
   computeCategoryAllocation,
   computeCategoryOverviewSummary,
-  computeDigitalGoldSummary,
+  computePreciousMetalSummary,
   getPortfolioCategoryCounts,
   isUSStockHolding,
   matchesPortfolioCategoryTab,
   type PortfolioCategoryTab,
 } from '../utils/portfolioFilters';
+import { isDigitalGoldOrSilverType } from '../utils/commodityForm';
 
 type ChartRange = '1M' | '3M' | '6M' | '1Y' | 'ALL';
 
@@ -119,7 +120,7 @@ export const Dashboard: React.FC = () => {
     );
   }, [activeHoldings, selectedCategory]);
 
-  // Digital Gold dedicated metrics (active + sold tx counts, accumulated grams)
+  // Digital Gold & Digital Silver dedicated metrics (active + sold tx counts, accumulated grams)
   const digitalGoldConsolidated = useMemo(() => {
     return consolidatedHoldings.filter((h) =>
       matchesPortfolioCategoryTab(h, 'Digital Gold')
@@ -127,8 +128,18 @@ export const Dashboard: React.FC = () => {
   }, [consolidatedHoldings]);
 
   const digitalGoldSummary = useMemo(() => {
-    return computeDigitalGoldSummary(digitalGoldConsolidated);
+    return computePreciousMetalSummary(digitalGoldConsolidated, 'Digital Gold');
   }, [digitalGoldConsolidated]);
+
+  const digitalSilverConsolidated = useMemo(() => {
+    return consolidatedHoldings.filter((h) =>
+      matchesPortfolioCategoryTab(h, 'Digital Silver')
+    );
+  }, [consolidatedHoldings]);
+
+  const digitalSilverSummary = useMemo(() => {
+    return computePreciousMetalSummary(digitalSilverConsolidated, 'Digital Silver');
+  }, [digitalSilverConsolidated]);
 
   // Category-filtered raw investments & transactions for invested-capital timeline
   const categoryFilteredInvs = useMemo(() => {
@@ -212,7 +223,9 @@ export const Dashboard: React.FC = () => {
         className={`rounded-3xl bg-white dark:bg-[#0b0e14] p-5 sm:p-7 shadow-sm transition-colors ${
           selectedCategory === 'Digital Gold'
             ? 'border border-amber-500/35'
-            : 'border border-slate-200 dark:border-slate-800/90'
+            : selectedCategory === 'Digital Silver'
+              ? 'border border-slate-400/40'
+              : 'border border-slate-200 dark:border-slate-800/90'
         }`}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
@@ -275,10 +288,19 @@ export const Dashboard: React.FC = () => {
         </button>
       </div>
 
-      {/* Dedicated Digital Gold Overview when Digital Gold Tab Selected */}
+      {/* Dedicated Digital Gold / Digital Silver Overview when Tab Selected */}
       {selectedCategory === 'Digital Gold' && (
         <DigitalGoldSection
+          metalType="Digital Gold"
           summary={digitalGoldSummary}
+          holdings={categoryActiveHoldings}
+          formatCurrency={formatCurrency}
+        />
+      )}
+      {selectedCategory === 'Digital Silver' && (
+        <DigitalGoldSection
+          metalType="Digital Silver"
+          summary={digitalSilverSummary}
           holdings={categoryActiveHoldings}
           formatCurrency={formatCurrency}
         />
@@ -332,7 +354,7 @@ export const Dashboard: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <AreaChart
                   data={chartSeries}
                   margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
@@ -384,6 +406,7 @@ export const Dashboard: React.FC = () => {
                     fillOpacity={1}
                     fill="url(#investedAmountGrad)"
                     name="investedAmount"
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -417,7 +440,7 @@ export const Dashboard: React.FC = () => {
           ) : (
             <>
               <div className="h-[180px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" debounce={50}>
                   <PieChart>
                     <Pie
                       data={allocationData.slices}
@@ -429,6 +452,7 @@ export const Dashboard: React.FC = () => {
                       outerRadius={76}
                       paddingAngle={3}
                       stroke="none"
+                      isAnimationActive={false}
                     >
                       {allocationData.slices.map((slice) => (
                         <Cell key={slice.name} fill={slice.color} />
@@ -566,7 +590,9 @@ export const Dashboard: React.FC = () => {
                           )}
                         </td>
                         <td className="px-3 py-3 text-right text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                          {formatCurrency(h.averageBuyPrice || 0)}
+                          {isDigitalGoldOrSilverType(h.category) && !(h.averageBuyPrice > 0)
+                            ? '—'
+                            : formatCurrency(h.averageBuyPrice || 0)}
                         </td>
                         <td className="px-4 py-3 text-right font-display font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                           {formatCurrency(h.investedAmount)}
@@ -629,7 +655,9 @@ export const Dashboard: React.FC = () => {
                           Avg Purchase Price
                         </span>
                         <span className="text-slate-600 dark:text-slate-300 font-medium tabular-nums">
-                          {formatCurrency(h.averageBuyPrice || 0)}
+                          {isDigitalGoldOrSilverType(h.category) && !(h.averageBuyPrice > 0)
+                            ? '—'
+                            : formatCurrency(h.averageBuyPrice || 0)}
                         </span>
                       </div>
                     </div>

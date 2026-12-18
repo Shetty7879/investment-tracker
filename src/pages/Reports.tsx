@@ -517,7 +517,7 @@ export const Reports: React.FC = () => {
               {pieData.length === 0 ? (
                 <p className="text-xs text-slate-400 dark:text-slate-500">No active holdings to display allocation.</p>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" debounce={50}>
                   <PieChart>
                     <Pie
                       data={pieData}
@@ -527,6 +527,7 @@ export const Reports: React.FC = () => {
                       outerRadius={100}
                       paddingAngle={3}
                       dataKey="value"
+                      isAnimationActive={false}
                     >
                       {pieData.map((entry, index) => (
                         <Cell
@@ -574,13 +575,13 @@ export const Reports: React.FC = () => {
             {barChartData.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-slate-400 dark:text-slate-500">No monthly savings entries logged.</div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e2230" opacity={0.1} />
                   <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, 'auto']} />
                   <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(99, 102, 241, 0.04)' }} />
-                  <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                  <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -668,25 +669,25 @@ export const Reports: React.FC = () => {
                 <AlertCircle className="h-6 w-6 text-amber-500" />
                 <p className="font-semibold m-0">Historical market-value data unavailable for this date range.</p>
                 <p className="text-[11px] text-slate-500 m-0">Showing capital investment baseline curve below.</p>
-                <ResponsiveContainer width="100%" height="80%">
+                <ResponsiveContainer width="100%" height="80%" debounce={50}>
                   <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e2230" opacity={0.1} />
                     <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={35} tick={{ fill: '#64748b', fontSize: 10 }} />
                     <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, yAxisMaxDomain]} />
                     <Tooltip content={<CustomLineTooltip />} />
-                    <Line type="monotone" dataKey="Net Invested" stroke="#10b981" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="Net Invested" stroke="#10b981" strokeWidth={2.5} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e2230" opacity={0.1} />
                   <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={35} tick={{ fill: '#64748b', fontSize: 10 }} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, yAxisMaxDomain]} />
                   <Tooltip content={<CustomLineTooltip />} />
-                  <Line type="monotone" dataKey="Net Invested" stroke="#10b981" strokeWidth={2.5} dot={false} />
-                  <Line type="monotone" dataKey="Portfolio Market Value" stroke="#6366f1" strokeWidth={2.5} dot={false} />
+                  <Line type="monotone" dataKey="Net Invested" stroke="#10b981" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="Portfolio Market Value" stroke="#6366f1" strokeWidth={2.5} dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             )}

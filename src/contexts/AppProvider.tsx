@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { storage } from '../utils/localStorage';
 import type { Investment, Goal, Transaction, MoneyRecord, Dividend, DividendStatus, ReinvestOptions } from '../types';
 import {
@@ -142,6 +142,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return normalized;
   });
   const [isRefreshingPrices, setIsRefreshingPrices] = useState(false);
+  const isRefreshingPricesRef = useRef(false);
 
   // Hash-based Router State
   const [activeTab, setActiveTab] = useState<string>(() => {
@@ -415,7 +416,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       purchaseDate: buyDate,
       quantity: inv.quantity ?? 1,
       buyPrice: inv.buyPrice ?? 0,
-      currentPrice: (category === 'Stocks' || category === 'ETFs') ? inv.currentPrice : (inv.currentPrice ?? inv.buyPrice ?? 0),
+      currentPrice: (category === 'Stocks' || category === 'ETFs' || isDigitalGoldOrSilverType(category)) ? inv.currentPrice : (inv.currentPrice ?? inv.buyPrice ?? 0),
       charges: inv.charges ?? 0,
       owner: inv.owner || 'Me',
       isDemo: false,
@@ -426,7 +427,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const txAmount =
       typeof inv.investedAmount === 'number' && inv.investedAmount > 0
         ? inv.investedAmount
-        : newInv.quantity * newInv.buyPrice;
+        : isDigitalGoldOrSilverType(category)
+          ? (newInv.buyPrice > 0 ? newInv.quantity * newInv.buyPrice : 0)
+          : newInv.quantity * newInv.buyPrice;
 
     const firstTx: Transaction = {
       id: generateId(),
@@ -494,20 +497,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     let nextTxs = [...transactions];
 
+    const updatedProvider =
+      updated.broker === 'Other' && updated.customBroker ? updated.customBroker : updated.broker;
+
     if (initialTx && parentTxs.length <= 1) {
       nextTxs = transactions.map(t => {
         if (t.id === initialTx.id) {
-          const preservedTxPrice =
-            isDigitalGoldOrSilverType(category) && !(updated.buyPrice > 0)
-              ? t.price
-              : updated.buyPrice;
+          const updatedTxPrice = isDigitalGoldOrSilverType(category)
+            ? (updated.buyPrice ?? 0)
+            : updated.buyPrice;
           return {
             ...t,
             quantity: updated.quantity,
-            price: preservedTxPrice,
+            price: updatedTxPrice,
             amount: amt,
             charges: updated.charges ?? 0,
             date: buyDate,
+            reference: updated.reference ?? t.reference,
+            provider: updatedProvider || t.provider,
+            notes: updated.notes ?? t.notes,
             isDemo: !!updated.isDemo
           };
         }
@@ -524,6 +532,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         charges: updated.charges ?? 0,
         date: buyDate,
         notes: 'Initial purchase',
+        reference: updated.reference || undefined,
+        provider: updatedProvider || undefined,
         isDemo: !!updated.isDemo,
         createdAt: new Date().toISOString()
       };
@@ -596,11 +606,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (inv.id === tx.investmentId) {
         const parentTxs = nextTxs.filter(t => t.investmentId === inv.id);
         const metrics = calculateHoldingMetrics(inv, parentTxs, marketPrices);
+        const isCommodity = isDigitalGoldOrSilverType(inv.category || inv.assetType);
         return {
           ...inv,
           quantity: metrics.quantity,
           buyPrice: metrics.buyPrice,
           investedAmount: metrics.investedAmount,
+          ...(isCommodity ? {
+            weightGrams: metrics.quantity,
+            weightStorageUnit: 'g' as const,
+            buyPricePerGram: metrics.buyPrice > 0 ? metrics.buyPrice : undefined,
+          } : {}),
           updatedAt: new Date().toISOString()
         };
       }
@@ -625,11 +641,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (inv.id === txToDelete.investmentId) {
           const parentTxs = nextTxs.filter(t => t.investmentId === inv.id);
           const metrics = calculateHoldingMetrics(inv, parentTxs, marketPrices);
+          const isCommodity = isDigitalGoldOrSilverType(inv.category || inv.assetType);
           return {
             ...inv,
             quantity: metrics.quantity,
             buyPrice: metrics.buyPrice,
             investedAmount: metrics.investedAmount,
+            ...(isCommodity ? {
+              weightGrams: metrics.quantity,
+              weightStorageUnit: 'g' as const,
+              buyPricePerGram: metrics.buyPrice > 0 ? metrics.buyPrice : undefined,
+            } : {}),
             updatedAt: new Date().toISOString()
           };
         }
@@ -652,11 +674,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (inv.id === updated.investmentId) {
         const parentTxs = nextTxs.filter(t => t.investmentId === inv.id);
         const metrics = calculateHoldingMetrics(inv, parentTxs, marketPrices);
+        const isCommodity = isDigitalGoldOrSilverType(inv.category || inv.assetType);
         return {
           ...inv,
           quantity: metrics.quantity,
           buyPrice: metrics.buyPrice,
           investedAmount: metrics.investedAmount,
+          ...(isCommodity ? {
+            weightGrams: metrics.quantity,
+            weightStorageUnit: 'g' as const,
+            buyPricePerGram: metrics.buyPrice > 0 ? metrics.buyPrice : undefined,
+          } : {}),
           updatedAt: new Date().toISOString()
         };
       }
@@ -1181,31 +1209,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const eligibleMarketHoldings = useMemo(() => {
+    return investments
+      .filter(inv => {
+        if (dataTypeFilter === 'Real' && inv.isDemo) return false;
+        if (dataTypeFilter === 'Demo' && !inv.isDemo) return false;
+        return (
+          (inv.category === 'Stocks' ||
+            inv.category === 'ETFs' ||
+            (inv.category === 'IPOs' && inv.ipoAllotmentStatus === 'Listed')) &&
+          Boolean(inv.symbol?.trim())
+        );
+      })
+      .map(inv => ({
+        symbol: inv.symbol!.trim(),
+        category: inv.category
+      }));
+  }, [investments, dataTypeFilter]);
+
+  const eligibleMarketKey = useMemo(() => {
+    const keys = eligibleMarketHoldings.map(h => `${h.symbol.toUpperCase()}:${h.category}`);
+    return Array.from(new Set(keys)).sort().join('|');
+  }, [eligibleMarketHoldings]);
+
+  const eligibleMarketHoldingsRef = useRef(eligibleMarketHoldings);
+  eligibleMarketHoldingsRef.current = eligibleMarketHoldings;
+
   const refreshMarketPrices = useCallback(async () => {
-    if (isRefreshingPrices) return;
+    if (isRefreshingPricesRef.current) return;
+    const eligible = eligibleMarketHoldingsRef.current;
+    if (eligible.length === 0) return;
+
+    isRefreshingPricesRef.current = true;
     setIsRefreshingPrices(true);
     try {
-      const eligible = investments
-        .filter(inv => {
-          if (dataTypeFilter === 'Real' && inv.isDemo) return false;
-          if (dataTypeFilter === 'Demo' && !inv.isDemo) return false;
-          return (inv.category === 'Stocks' || inv.category === 'ETFs' || (inv.category === 'IPOs' && inv.ipoAllotmentStatus === 'Listed')) && inv.symbol;
-        })
-        .map(inv => ({
-          symbol: inv.symbol || '',
-          category: inv.category
-        }));
-
-      if (eligible.length > 0) {
-        const fetched = await fetchMarketPrices(eligible);
+      const fetched = await fetchMarketPrices(eligible);
+      const entries = Object.entries(fetched);
+      if (entries.length > 0) {
         setMarketPrices(prev => {
+          let changed = false;
           const next = { ...prev };
-          Object.entries(fetched).forEach(([sym, data]) => {
-            next[sym.toUpperCase()] = {
+          entries.forEach(([sym, data]) => {
+            const key = sym.toUpperCase();
+            const existing = prev[key];
+            if (
+              !existing ||
+              existing.price !== data.price ||
+              existing.timestamp !== data.timestamp ||
+              existing.status !== 'live'
+            ) {
+              changed = true;
+            }
+            next[key] = {
               ...data,
               status: 'live'
             };
           });
+          if (!changed) return prev;
           storage.set('market_price_cache', next);
           return next;
         });
@@ -1213,13 +1273,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (_) {
       console.error("refreshMarketPrices error:", _);
     } finally {
+      isRefreshingPricesRef.current = false;
       setIsRefreshingPrices(false);
     }
-  }, [investments, dataTypeFilter, isRefreshingPrices]);
+  }, []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    refreshMarketPrices();
+    if (eligibleMarketKey) {
+      refreshMarketPrices();
+    }
 
     const timer = setInterval(() => {
       if (isIndianMarketOpen(new Date())) {
@@ -1238,7 +1300,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [refreshMarketPrices]);
+  }, [eligibleMarketKey, refreshMarketPrices]);
 
   // Deprecated resetting - clears real records from cloud, initializes local demo
   const resetData = () => {
