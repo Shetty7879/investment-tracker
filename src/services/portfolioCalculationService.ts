@@ -3,6 +3,7 @@ import type { MarketPriceData } from './marketDataService';
 import { calculateFDDetails, getMutualFundMetrics, getMutualFundTransactionMetrics } from '../utils/calculations';
 import { getConsolidatedHoldings, isHoldingActive } from '../utils/consolidation';
 import { resolveMarketSymbol } from './marketSymbolService';
+import { resolveCommodityWeightInGrams } from '../utils/commodityForm';
 
 export interface HoldingMetrics extends Investment {
   quantity: number;
@@ -214,9 +215,8 @@ export const getGoldHoldingValue = (
   marketPrices?: Record<string, MarketPriceData>
 ): MarketValueResult & { weightGrams: number } => {
   const unitClean = (inv.weightUnit || (inv as any).unit || '').trim().toLowerCase();
-  const rawQty = inv.weightGrams ?? inv.quantity ?? 0;
-  const isMg = unitClean === 'mg';
-  const weightGrams = isMg ? rawQty / 1000 : rawQty;
+  const isMg = unitClean === 'mg' && inv.weightStorageUnit !== 'g';
+  const weightGrams = resolveCommodityWeightInGrams(inv);
 
   const rawSym = inv.symbol?.trim().toUpperCase();
   const liveQuote = (rawSym && marketPrices && marketPrices[rawSym] && marketPrices[rawSym].price > 0)
@@ -567,7 +567,7 @@ export const calculateHoldingMetrics = (
     const splitTxs = sortedTxs.filter(tx => tx.type === 'SPLIT');
     const hasExplicitCharges = sortedTxs.some(tx => (tx.charges ?? 0) > 0);
     const unitClean = (inv.weightUnit || (inv as any).unit || '').trim().toLowerCase();
-    const isMg = unitClean === 'mg';
+    const isMg = unitClean === 'mg' && inv.weightStorageUnit !== 'g';
 
     const goldResult = getGoldHoldingValue(inv, marketPrices);
     const parsedStoredInvested =
@@ -1181,8 +1181,14 @@ export const getEffectiveTransactionCost = (tx: Transaction, inv: Investment): n
       (inv.buyPricePerGram ?? 0) > 0 ||
       (inv.buyPrice ?? 0) > 0 ||
       (inv.weightGrams ?? 0) > 0;
-    if (isPricePerGramRecord && typeof tx.amount === 'number' && tx.amount > 0) {
-      return tx.amount;
+    if (isPricePerGramRecord) {
+      if (typeof tx.amount === 'number' && tx.amount > 0) {
+        return tx.amount;
+      }
+      if (typeof tx.quantity === 'number' && tx.quantity > 0 && typeof tx.price === 'number' && tx.price > 0) {
+        return tx.quantity * tx.price;
+      }
+      return 0;
     }
     if (typeof tx.price === 'number' && tx.price > 0) {
       return tx.price;
@@ -1271,10 +1277,7 @@ export const calculateMonthlyInvested = (
             if (!isAllotted) return;
           }
 
-          // Commodities: tx.price = rupee amount paid per purchase (consistent with calculateTotalInvested)
-          const cost = isCommodityCategory(category)
-            ? (tx.price ?? 0)
-            : getEffectiveTransactionCost(tx, inv);
+          const cost = getEffectiveTransactionCost(tx, inv);
           total += cost + (tx.charges ?? 0);
         }
       });

@@ -114,8 +114,10 @@ export interface Investment {
   // Commodities
   weightGrams?: number;
   weightUnit?: 'g' | 'mg';
+  weightStorageUnit?: 'g';
   buyPricePerGram?: number;
   currentPricePerGram?: number;
+  reference?: string;
 
   // Savings / Cash
   interestRateSavings?: number;

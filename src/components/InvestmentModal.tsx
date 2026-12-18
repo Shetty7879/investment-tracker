@@ -8,8 +8,12 @@ import { DatePickerField, formatYMDDate, normalizeYMDString, parseYMDDate } from
 import { AssetLogo } from './AssetLogo';
 import {
   buildPreciousMetalPayloadFields,
-  shouldHideCommodityBuyPriceOnEdit,
+  convertGramsToUnit,
+  convertWeightToGrams,
+  isDigitalGoldOrSilverType,
+  resolveCommodityWeightInGrams,
   validateCommodityModalFields,
+  type CommodityWeightUnit,
 } from '../utils/commodityForm';
 import {
   resolveCompanyLogo,
@@ -88,8 +92,10 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   onClose,
   investmentToEdit
 }) => {
-  const { addInvestment, updateInvestment, formatCurrency } = useApp();
+  const { addInvestment, updateInvestment, formatCurrency, transactions } = useApp();
   const formRef = useRef<HTMLFormElement>(null);
+  const transactionsRef = useRef(transactions);
+  transactionsRef.current = transactions;
 
   // ── Common fields ──────────────────────────────────────────────────
   const [name, setName] = useState('');
@@ -119,7 +125,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   const [currentPricePerGram, setCurrentPricePerGram] = useState('');
   const [manuallyEnteredInvestedAmount, setManuallyEnteredInvestedAmount] = useState('');
   const [manuallyEnteredCurrentValue, setManuallyEnteredCurrentValue] = useState('');
-  const [weightUnit, setWeightUnit] = useState<'g' | 'mg'>('g');
+  const [weightUnit, setWeightUnit] = useState<CommodityWeightUnit>('g');
   const [commodityCharges, setCommodityCharges] = useState('0');
   const [commodityReference, setCommodityReference] = useState('');
 
@@ -408,19 +414,43 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           setManuallyEnteredInvestedAmount('');
           setManuallyEnteredCurrentValue('');
         } else if (resolvedType === 'Digital Gold' || resolvedType === 'Digital Silver' || resolvedType === 'Digital Platinum') {
+          const preferredUnit: CommodityWeightUnit =
+            investmentToEdit.weightUnit === 'mg' ? 'mg' : 'g';
+          const storedGrams = resolveCommodityWeightInGrams(investmentToEdit);
+          const displayWeight = convertGramsToUnit(storedGrams, preferredUnit);
+          const existingRate =
+            investmentToEdit.buyPricePerGram && investmentToEdit.buyPricePerGram > 0
+              ? investmentToEdit.buyPricePerGram
+              : investmentToEdit.buyPrice && investmentToEdit.buyPrice > 0
+                ? investmentToEdit.buyPrice
+                : 0;
+          const initialBuyTx = transactionsRef.current.find(
+            (t) => t.investmentId === investmentToEdit.id && t.type === 'BUY'
+          );
+
           setMfUnits('');
           setMfNav('');
           setMfInvestmentAmount('');
-          setCurrentPricePerGram(investmentToEdit.currentPricePerGram ? investmentToEdit.currentPricePerGram.toString() : (investmentToEdit.currentPrice ? investmentToEdit.currentPrice.toString() : ''));
+          setQuantity(displayWeight > 0 ? displayWeight.toString() : '');
+          setBuyPrice(existingRate > 0 ? existingRate.toString() : '');
+          setCurrentPricePerGram(
+            investmentToEdit.currentPricePerGram
+              ? investmentToEdit.currentPricePerGram.toString()
+              : investmentToEdit.currentPrice
+                ? investmentToEdit.currentPrice.toString()
+                : ''
+          );
           setManuallyEnteredInvestedAmount(
-            investmentToEdit.investedAmount !== undefined && investmentToEdit.investedAmount !== null
+            investmentToEdit.investedAmount !== undefined &&
+            investmentToEdit.investedAmount !== null &&
+            investmentToEdit.investedAmount > 0
               ? investmentToEdit.investedAmount.toString()
               : ''
           );
           setManuallyEnteredCurrentValue(investmentToEdit.currentValue ? investmentToEdit.currentValue.toString() : '');
-          setWeightUnit((investmentToEdit as any).weightUnit || 'g');
+          setWeightUnit(preferredUnit);
           setCommodityCharges((investmentToEdit.charges ?? 0).toString());
-          setCommodityReference('');
+          setCommodityReference(investmentToEdit.reference || initialBuyTx?.reference || '');
           
           setFdPrincipalAmount('');
           setFdInterestRate('');
@@ -626,7 +656,10 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
             type,
             investmentToEdit,
             quantity,
+            weightUnit,
             buyPrice,
+            amountPaid: manuallyEnteredInvestedAmount,
+            charges: commodityCharges,
             currentPricePerGram,
           })
         );
@@ -778,7 +811,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
       const maturityAmountNum = fdMaturityAmount ? parseFloat(fdMaturityAmount) : undefined;
       const commodityPayload = isCommodity
         ? buildPreciousMetalPayloadFields({
-            isEditingGoldOrSilver: shouldHideCommodityBuyPriceOnEdit(type, investmentToEdit),
+            isEditingGoldOrSilver: Boolean(investmentToEdit) && isDigitalGoldOrSilverType(type),
             investmentToEdit,
             quantityNum: qtyNum,
             priceNum,
@@ -799,7 +832,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
         category,
         assetType: category,
         broker,
-        quantity: isFD ? 1 : qtyNum,
+        quantity: isFD ? 1 : (commodityPayload ? commodityPayload.weightInGrams : qtyNum),
         buyPrice: isFD ? principalAmountNum : (commodityPayload ? commodityPayload.buyPrice : priceNum),
         buyDate,
         purchaseDate: buyDate,
@@ -1317,12 +1350,32 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                   )}
                 </div>
               ) : type === 'Digital Gold' || type === 'Digital Silver' || type === 'Digital Platinum' ? (() => {
-                const hideBuyPriceOnEdit = shouldHideCommodityBuyPriceOnEdit(type, investmentToEdit);
+                const enteredGrams = convertWeightToGrams(parseFloat(quantity), weightUnit);
+                const parsedRate = parseFloat(buyPrice);
+                const parsedManualAmt = parseFloat(manuallyEnteredInvestedAmount);
+                const parsedCharges = Math.max(0, parseFloat(commodityCharges) || 0);
+                const hasManualAmt =
+                  manuallyEnteredInvestedAmount.trim() !== '' &&
+                  !isNaN(parsedManualAmt) &&
+                  isFinite(parsedManualAmt) &&
+                  parsedManualAmt > 0;
+                const hasRate = !isNaN(parsedRate) && isFinite(parsedRate) && parsedRate > 0;
+                const assetAcquisitionCost = hasManualAmt
+                  ? parsedManualAmt
+                  : hasRate && enteredGrams > 0
+                    ? Math.round(enteredGrams * parsedRate * 100) / 100
+                    : 0;
+                const derivedRatePerGram =
+                  !hasRate && hasManualAmt && enteredGrams > 0
+                    ? Math.round((parsedManualAmt / enteredGrams) * 100) / 100
+                    : null;
+                const totalCashPaid = assetAcquisitionCost + parsedCharges;
+
                 return (
                 // Commodity fields
                 <div className="space-y-5">
-                  {/* Row 1: Weight (& Buy Price per Gram on Add / Digital Platinum) */}
-                  <div className={hideBuyPriceOnEdit ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
+                  {/* Row 1: Weight (g / mg) & Optional Purchase Price per Gram */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-500 mb-2 uppercase tracking-wider">
                         Weight ({weightUnit}) *
@@ -1331,71 +1384,89 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                         <input
                           type="number"
                           step="any"
+                          min="0"
                           value={quantity}
                           onChange={(e) => {
                             const val = e.target.value;
                             setQuantity(val);
-                            if (!hideBuyPriceOnEdit) {
-                              const q = parseFloat(val);
-                              const p = parseFloat(buyPrice);
-                              if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
-                                setManuallyEnteredInvestedAmount((q * p).toFixed(2));
-                              }
+                            const grams = convertWeightToGrams(parseFloat(val), weightUnit);
+                            const p = parseFloat(buyPrice);
+                            if (grams > 0 && !isNaN(p) && p > 0) {
+                              setManuallyEnteredInvestedAmount((grams * p).toFixed(2));
                             }
                           }}
-                          placeholder={weightUnit === 'mg' ? "e.g. 500" : "e.g. 1.25"}
+                          placeholder={weightUnit === 'mg' ? "e.g. 500" : "e.g. 1.5"}
                           className={`flex-1 ${inputClass(errors.quantity)}`}
                         />
                         <select
+                          aria-label="Weight unit"
                           value={weightUnit}
-                          onChange={(e) => setWeightUnit(e.target.value as 'g' | 'mg')}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17] font-semibold"
+                          onChange={(e) => {
+                            const nextUnit = e.target.value as CommodityWeightUnit;
+                            setWeightUnit(nextUnit);
+                            const grams = convertWeightToGrams(parseFloat(quantity), nextUnit);
+                            const p = parseFloat(buyPrice);
+                            if (grams > 0 && !isNaN(p) && p > 0) {
+                              setManuallyEnteredInvestedAmount((grams * p).toFixed(2));
+                            }
+                          }}
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17] font-semibold cursor-pointer"
                         >
                           <option value="g" className="dark:bg-[#0d0f17]">g</option>
                           <option value="mg" className="dark:bg-[#0d0f17]">mg</option>
                         </select>
                       </div>
+                      {enteredGrams > 0 && weightUnit === 'mg' && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+                          Stored as {enteredGrams.toLocaleString('en-IN', { maximumFractionDigits: 6 })} g
+                        </p>
+                      )}
                       {errors.quantity && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.quantity}</p>}
                     </div>
 
-                    {!hideBuyPriceOnEdit && (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
-                          Purchase Price per {weightUnit === 'mg' ? 'Milligram' : 'Gram'} (₹) *
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          value={buyPrice}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setBuyPrice(val);
-                            const q = parseFloat(quantity);
-                            const p = parseFloat(val);
-                            if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
-                              setManuallyEnteredInvestedAmount((q * p).toFixed(2));
-                            }
-                          }}
-                          placeholder={weightUnit === 'mg' ? "e.g. 7.5" : "e.g. 7500"}
-                          className={inputClass(errors.buyPrice)}
-                        />
-                        {errors.buyPrice && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.buyPrice}</p>}
-                      </div>
-                    )}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
+                        Purchase Price per Gram (₹) (Optional)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={buyPrice}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBuyPrice(val);
+                          const grams = convertWeightToGrams(parseFloat(quantity), weightUnit);
+                          const p = parseFloat(val);
+                          if (grams > 0 && !isNaN(p) && p > 0) {
+                            setManuallyEnteredInvestedAmount((grams * p).toFixed(2));
+                          }
+                        }}
+                        placeholder="e.g. 7500"
+                        className={inputClass(errors.buyPrice)}
+                      />
+                      {derivedRatePerGram !== null && (
+                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">
+                          Auto rate: {formatCurrency(derivedRatePerGram)} / g
+                        </p>
+                      )}
+                      {errors.buyPrice && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.buyPrice}</p>}
+                    </div>
                   </div>
 
                   {/* Row 2: Amount Paid & Applicable Charges */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-405 dark:text-slate-550 mb-2 uppercase tracking-wider">
-                        Amount Paid (₹)
+                        Amount Paid (₹) (Optional)
                       </label>
                       <input
                         type="number"
                         step="any"
+                        min="0"
                         value={manuallyEnteredInvestedAmount}
                         onChange={(e) => setManuallyEnteredInvestedAmount(e.target.value)}
-                        placeholder="e.g. 9375"
+                        placeholder="Excludes charges (e.g. 3750)"
                         className={inputClass(errors.manuallyEnteredInvestedAmount)}
                       />
                       {errors.manuallyEnteredInvestedAmount && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.manuallyEnteredInvestedAmount}</p>}
@@ -1412,10 +1483,37 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                         value={commodityCharges}
                         onChange={(e) => setCommodityCharges(e.target.value)}
                         placeholder="e.g. 0"
-                        className={inputClass()}
+                        className={inputClass(errors.commodityCharges)}
                       />
+                      {errors.commodityCharges && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.commodityCharges}</p>}
                     </div>
                   </div>
+
+                  {/* Acquisition Cost vs Total Cash Paid Summary */}
+                  {(assetAcquisitionCost > 0 || parsedCharges > 0) && (
+                    <div className="rounded-xl bg-slate-50/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 font-medium">
+                        <span>Asset Acquisition Cost (ex-charges)</span>
+                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                          {formatCurrency(assetAcquisitionCost)}
+                        </span>
+                      </div>
+                      {parsedCharges > 0 && (
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 font-medium">
+                          <span>Charges / GST</span>
+                          <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                            {formatCurrency(parsedCharges)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/80 dark:border-slate-800 font-bold">
+                        <span className="text-slate-700 dark:text-slate-200">Total Cash Paid</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 text-sm tabular-nums">
+                          {formatCurrency(totalCashPaid)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Row 3: Transaction Reference */}
                   <div>
@@ -1431,9 +1529,13 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                     />
                   </div>
 
-                  {type === 'Digital Gold' && (
-                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 text-xs text-amber-700 dark:text-amber-300 font-semibold leading-relaxed">
-                      ✨ Digital Gold tracks remaining grams, average purchase cost per gram, and total amount invested across purchases & sales.
+                  {(type === 'Digital Gold' || type === 'Digital Silver') && (
+                    <div className={`rounded-xl px-4 py-3 text-xs font-semibold leading-relaxed border ${
+                      type === 'Digital Gold'
+                        ? 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
+                        : 'bg-slate-500/10 border-slate-400/30 text-slate-700 dark:text-slate-300'
+                    }`}>
+                      ✨ {type} stores all weights in grams (g), supports mg or g entry, and tracks weighted average purchase cost across buys &amp; sales.
                     </div>
                   )}
                 </div>

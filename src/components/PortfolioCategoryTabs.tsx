@@ -27,14 +27,19 @@ export const PortfolioCategoryTabs: React.FC<PortfolioCategoryTabsProps> = ({
         const isActive = value === tab;
         const count = counts?.[tab];
         const isGoldTab = tab === 'Digital Gold';
+        const isSilverTab = tab === 'Digital Silver';
 
         const activeStyles = isGoldTab
           ? 'bg-amber-500/12 dark:bg-[#201809] text-slate-950 dark:text-amber-200 border-amber-500/80 dark:border-amber-400/75 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
-          : 'bg-emerald-500/12 dark:bg-[#0e1f17] text-slate-950 dark:text-white border-emerald-500/80 dark:border-emerald-400/75 shadow-[0_0_16px_rgba(16,185,129,0.18)]';
+          : isSilverTab
+            ? 'bg-slate-400/15 dark:bg-[#171c26] text-slate-950 dark:text-slate-100 border-slate-400/80 dark:border-slate-300/65 shadow-[0_0_16px_rgba(148,163,184,0.18)]'
+            : 'bg-emerald-500/12 dark:bg-[#0e1f17] text-slate-950 dark:text-white border-emerald-500/80 dark:border-emerald-400/75 shadow-[0_0_16px_rgba(16,185,129,0.18)]';
 
         const badgeActiveStyles = isGoldTab
           ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-          : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300';
+          : isSilverTab
+            ? 'bg-slate-400/25 text-slate-700 dark:text-slate-200'
+            : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300';
 
         return (
           <button
@@ -44,7 +49,11 @@ export const PortfolioCategoryTabs: React.FC<PortfolioCategoryTabsProps> = ({
             aria-selected={isActive}
             onClick={() => onChange(tab)}
             className={`group relative inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-t-xl rounded-b-lg text-xs font-display tracking-tight whitespace-nowrap shrink-0 min-h-[38px] border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
-              isGoldTab ? 'focus-visible:ring-amber-400/60' : 'focus-visible:ring-emerald-400/60'
+              isGoldTab
+                ? 'focus-visible:ring-amber-400/60'
+                : isSilverTab
+                  ? 'focus-visible:ring-slate-400/60'
+                  : 'focus-visible:ring-emerald-400/60'
             } ${
               isActive
                 ? `${activeStyles} font-semibold`

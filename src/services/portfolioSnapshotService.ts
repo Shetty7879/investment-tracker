@@ -144,6 +144,22 @@ export const generatePortfolioSnapshots = (params: {
 
   const snapshots: PortfolioSnapshot[] = [];
 
+  // Pre-group and pre-sort transactions by investmentId once before iterating snapshotDates
+  const txsByInvestment = new Map<string, { tx: Transaction; cleanDate: string; time: number }[]>();
+  filteredTxs.forEach(tx => {
+    const cleanDate = (tx.date || '2026-01-01').split('T')[0];
+    const entry = { tx, cleanDate, time: new Date(tx.date).getTime() };
+    const list = txsByInvestment.get(tx.investmentId);
+    if (list) {
+      list.push(entry);
+    } else {
+      txsByInvestment.set(tx.investmentId, [entry]);
+    }
+  });
+  txsByInvestment.forEach(list => {
+    list.sort((a, b) => a.time - b.time);
+  });
+
   // Perform daily valuation for each snapshot date
   snapshotDates.forEach((dStr, idx) => {
     const isToday = idx === snapshotDates.length - 1;
@@ -157,6 +173,15 @@ export const generatePortfolioSnapshots = (params: {
 
     filteredInvs.forEach(inv => {
       const category = inv.category || inv.assetType || 'Stocks';
+      const invTxEntries = txsByInvestment.get(inv.id);
+      const sortedTxs: Transaction[] = [];
+      if (invTxEntries) {
+        for (let i = 0; i < invTxEntries.length; i++) {
+          if (invTxEntries[i].cleanDate <= dStr) {
+            sortedTxs.push(invTxEntries[i].tx);
+          }
+        }
+      }
 
       // 1. IPO Check
       if (category === 'IPOs') {
@@ -178,10 +203,8 @@ export const generatePortfolioSnapshots = (params: {
         totalNetCashInvested += (allottedQty * issuePrice) + (inv.charges ?? 0);
       } else {
         // Net Cash Invested tracking for regular assets
-        const parentTxsForNet = filteredTxs.filter(tx => tx.investmentId === inv.id && isTxOnOrBeforeDate(tx.date || '2026-01-01', dStr));
-
-        if (parentTxsForNet.length > 0) {
-          parentTxsForNet.forEach(tx => {
+        if (sortedTxs.length > 0) {
+          sortedTxs.forEach(tx => {
             if (tx.type === 'BUY') {
               const cost = getEffectiveTransactionCost(tx, inv);
               totalNetCashInvested += cost + (tx.charges ?? 0);
@@ -199,15 +222,10 @@ export const generatePortfolioSnapshots = (params: {
       }
 
       // 2. Reconstruct holdings & cost basis up to date dStr
-      const parentTxs = filteredTxs.filter(tx => tx.investmentId === inv.id && isTxOnOrBeforeDate(tx.date || '2026-01-01', dStr));
-
       let qty = 0;
       let costBasis = 0;
 
-      if (parentTxs.length > 0) {
-        // Sort chronologically up to date dStr
-        const sortedTxs = [...parentTxs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
+      if (sortedTxs.length > 0) {
         sortedTxs.forEach(tx => {
           if (tx.type === 'BUY') {
             const cost = getEffectiveTransactionCost(tx, inv);

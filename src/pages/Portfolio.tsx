@@ -37,12 +37,13 @@ import { DigitalGoldSection } from '../components/DigitalGoldSection';
 import {
   computeCategoryAllocation,
   computeCategoryOverviewSummary,
-  computeDigitalGoldSummary,
+  computePreciousMetalSummary,
   getPortfolioCategoryCounts,
   isUSStockHolding,
   matchesPortfolioCategoryTab,
   type PortfolioCategoryTab,
 } from '../utils/portfolioFilters';
+import { formatCommodityWeight, isDigitalGoldOrSilverType } from '../utils/commodityForm';
 
 export const Portfolio: React.FC = () => {
   const {
@@ -227,7 +228,7 @@ export const Portfolio: React.FC = () => {
     });
   }, [activeConsolidatedHoldings, selectedCategory]);
 
-  // Digital Gold dedicated metrics & active holdings
+  // Digital Gold & Digital Silver dedicated metrics & active holdings
   const digitalGoldActiveHoldings = useMemo(() => {
     return activeConsolidatedHoldings.filter((h) =>
       matchesPortfolioCategoryTab(h, 'Digital Gold')
@@ -235,8 +236,22 @@ export const Portfolio: React.FC = () => {
   }, [activeConsolidatedHoldings]);
 
   const digitalGoldSummary = useMemo(() => {
-    return computeDigitalGoldSummary(
-      consolidatedHoldings.filter((h) => matchesPortfolioCategoryTab(h, 'Digital Gold'))
+    return computePreciousMetalSummary(
+      consolidatedHoldings.filter((h) => matchesPortfolioCategoryTab(h, 'Digital Gold')),
+      'Digital Gold'
+    );
+  }, [consolidatedHoldings]);
+
+  const digitalSilverActiveHoldings = useMemo(() => {
+    return activeConsolidatedHoldings.filter((h) =>
+      matchesPortfolioCategoryTab(h, 'Digital Silver')
+    );
+  }, [activeConsolidatedHoldings]);
+
+  const digitalSilverSummary = useMemo(() => {
+    return computePreciousMetalSummary(
+      consolidatedHoldings.filter((h) => matchesPortfolioCategoryTab(h, 'Digital Silver')),
+      'Digital Silver'
     );
   }, [consolidatedHoldings]);
 
@@ -354,11 +369,23 @@ export const Portfolio: React.FC = () => {
         />
       </div>
 
-      {/* Dedicated Digital Gold Section when Digital Gold Category Selected */}
+      {/* Dedicated Digital Gold / Digital Silver Section when Category Selected */}
       {selectedCategory === 'Digital Gold' && (
         <DigitalGoldSection
+          metalType="Digital Gold"
           summary={digitalGoldSummary}
           holdings={digitalGoldActiveHoldings}
+          formatCurrency={formatCurrency}
+          onBuyGold={handleOpenBuy}
+          onSellGold={handleOpenSell}
+          onViewTransactions={handleOpenTransactions}
+        />
+      )}
+      {selectedCategory === 'Digital Silver' && (
+        <DigitalGoldSection
+          metalType="Digital Silver"
+          summary={digitalSilverSummary}
+          holdings={digitalSilverActiveHoldings}
           formatCurrency={formatCurrency}
           onBuyGold={handleOpenBuy}
           onSellGold={handleOpenSell}
@@ -674,7 +701,9 @@ export const Portfolio: React.FC = () => {
 
                               {/* 4. Average Purchase Price */}
                               <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                                {formatCurrency(holding.averageBuyPrice || 0)}
+                                {isDigitalGoldOrSilverType(holding.category) && !(holding.averageBuyPrice > 0)
+                                  ? '—'
+                                  : formatCurrency(holding.averageBuyPrice || 0)}
                               </td>
 
                               {/* 5. Amount Invested */}
@@ -828,7 +857,9 @@ export const Portfolio: React.FC = () => {
                               Avg Purchase Price
                             </span>
                             <span className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block tabular-nums">
-                              {formatCurrency(holding.averageBuyPrice || 0)}
+                              {isDigitalGoldOrSilverType(holding.category) && !(holding.averageBuyPrice > 0)
+                                ? '—'
+                                : formatCurrency(holding.averageBuyPrice || 0)}
                             </span>
                           </div>
 
@@ -1000,10 +1031,14 @@ export const Portfolio: React.FC = () => {
                                 </span>
                               </td>
                               <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
-                                {tx.quantity?.toLocaleString('en-IN', { maximumFractionDigits: 4 }) || 0}
+                                {isDigitalGoldOrSilverType(selectedHolding.category)
+                                  ? formatCommodityWeight(tx.quantity || 0, 'auto')
+                                  : (tx.quantity?.toLocaleString('en-IN', { maximumFractionDigits: 4 }) || 0)}
                               </td>
                               <td className="px-3 py-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
-                                {formatCurrency(tx.price || 0)}
+                                {isDigitalGoldOrSilverType(selectedHolding.category) && !(tx.price > 0)
+                                  ? '—'
+                                  : formatCurrency(tx.price || 0)}
                               </td>
                               <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap tabular-nums">
                                 <span className="text-slate-900 dark:text-white">

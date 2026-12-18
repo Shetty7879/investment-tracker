@@ -1,5 +1,5 @@
 import { type FC } from "react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Sun, Moon } from "lucide-react";
 import { useApp } from "../../contexts/AppContext";
 
@@ -59,15 +59,14 @@ export const SwitchMode: FC<SwitchModeProps> = ({
 
       {/* SLIDING KNOB */}
       <motion.div
-        layout
-        layoutId="switch-knob-indicator"
+        initial={false}
+        animate={{ x: isDark ? Math.max(0, width - height - 4) : 0 }}
         transition={{ type: "spring", stiffness: 280, damping: 22 }}
         className="absolute rounded-full border-2 z-20"
         style={{
           width: height - 4,
           height: height - 4,
-          right: isDark ? 2 : undefined,
-          left: isDark ? undefined : 2,
+          left: 2,
           backgroundColor: isDark ? knobDarkColor : knobLightColor,
           borderColor: isDark ? borderDarkColor : borderLightColor,
         }}

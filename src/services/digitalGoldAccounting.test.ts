@@ -8,7 +8,11 @@ import {
   isHoldingActive,
   isHoldingSold,
 } from '../utils/consolidation';
-import { computeDigitalGoldSummary } from '../utils/portfolioFilters';
+import {
+  computeDigitalGoldSummary,
+  computeDigitalSilverSummary,
+  computePreciousMetalSummary,
+} from '../utils/portfolioFilters';
 import type { Investment, Transaction } from '../types';
 
 const makeGoldInv = (overrides: Partial<Investment> = {}): Investment => ({
@@ -138,5 +142,54 @@ describe('Digital Gold Accounting & Category Flow', () => {
       purchaseCount: 2,
       providerCount: 1,
     });
+  });
+
+  test('weighted average for multiple purchases (0.5 g @ 7500 + 1 g @ 8000) and Digital Silver parity', () => {
+    const goldInv = makeGoldInv({
+      id: 'gold-multi',
+      quantity: 1.5,
+      weightGrams: 1.5,
+      weightStorageUnit: 'g',
+      investedAmount: 11750,
+    });
+    const goldTxs: Transaction[] = [
+      makeTx({ id: 'g1', investmentId: 'gold-multi', type: 'BUY', quantity: 0.5, price: 7500, amount: 3750, charges: 0, date: '2026-01-01' }),
+      makeTx({ id: 'g2', investmentId: 'gold-multi', type: 'BUY', quantity: 1.0, price: 8000, amount: 8000, charges: 0, date: '2026-02-01' }),
+    ];
+
+    const silverInv = makeGoldInv({
+      id: 'silver-multi',
+      assetName: 'Digital Silver',
+      category: 'Digital Silver',
+      assetType: 'Digital Silver',
+      broker: 'Paytm',
+      quantity: 0.25,
+      weightGrams: 0.25,
+      weightUnit: 'mg',
+      weightStorageUnit: 'g',
+      buyPrice: 0,
+      buyPricePerGram: undefined,
+      investedAmount: 0,
+    });
+    const silverTxs: Transaction[] = [
+      makeTx({ id: 's1', investmentId: 'silver-multi', type: 'BUY', quantity: 0.25, price: 0, amount: 0, charges: 0, date: '2026-02-15' }),
+    ];
+
+    const consolidated = getConsolidatedHoldings([goldInv, silverInv], [...goldTxs, ...silverTxs], {});
+    const goldSummary = computePreciousMetalSummary(consolidated, 'Digital Gold');
+    expect(goldSummary.remainingGrams).toBe(1.5);
+    expect(goldSummary.totalInvested).toBe(11750);
+    // Weighted average = 11750 / 1.5 = 7833.33 (not simple average 7750)
+    expect(goldSummary.avgPricePerGram).toBe(7833.33);
+    expect(goldSummary.hasAvailableAvgPrice).toBe(true);
+
+    // Digital Silver with missing rate leaves avgPricePerGram unavailable (not forced)
+    const silverSummary = computeDigitalSilverSummary(consolidated);
+    expect(silverSummary.remainingGrams).toBe(0.25);
+    expect(silverSummary.totalInvested).toBe(0);
+    expect(silverSummary.avgPricePerGram).toBe(0);
+    expect(silverSummary.hasAvailableAvgPrice).toBe(false);
+    expect(silverSummary.purchaseCount).toBe(1);
+    expect(silverSummary.providerCount).toBe(1);
   });
 });

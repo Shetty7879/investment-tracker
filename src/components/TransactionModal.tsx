@@ -6,6 +6,12 @@ import { X, Plus, Minus, AlertCircle } from 'lucide-react';
 import type { Transaction } from '../types';
 import { DatePickerField } from './calendar-9';
 import { AssetLogo } from './AssetLogo';
+import {
+  convertGramsToUnit,
+  convertWeightToGrams,
+  formatCommodityWeight,
+  type CommodityWeightUnit,
+} from '../utils/commodityForm';
 
 interface TransactionModalProps {
   isOpen: boolean;
@@ -25,6 +31,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [mode, setMode] = useState<'BUY' | 'SELL'>(initialMode);
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [quantity, setQuantity] = useState<string>('1');
+  const [weightUnit, setWeightUnit] = useState<CommodityWeightUnit>('g');
   const [price, setPrice] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
   const [charges, setCharges] = useState<string>('0');
@@ -32,12 +39,27 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [validationError, setValidationError] = useState<string>('');
 
-  const recalculateAmount = (qtyVal: string, priceVal: string) => {
+  const category = holding?.category || '';
+  const isCommodity =
+    category === 'Digital Gold' ||
+    category === 'Digital Silver' ||
+    category === 'Digital Platinum' ||
+    category === 'Gold' ||
+    category === 'Silver' ||
+    category === 'Platinum';
+
+  const recalculateAmount = (
+    qtyVal: string,
+    priceVal: string,
+    unitVal: CommodityWeightUnit = weightUnit,
+    commodityFlag: boolean = isCommodity
+  ) => {
     const q = parseFloat(qtyVal);
     const p = parseFloat(priceVal);
-    if (!isNaN(q) && !isNaN(p) && q > 0 && p > 0) {
-      setAmount((q * p).toFixed(2));
-    } else {
+    const effectiveQty = commodityFlag ? convertWeightToGrams(q, unitVal) : q;
+    if (!isNaN(effectiveQty) && !isNaN(p) && effectiveQty > 0 && p > 0) {
+      setAmount((effectiveQty * p).toFixed(2));
+    } else if (priceVal.trim() !== '') {
       setAmount('');
     }
   };
@@ -48,7 +70,21 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setMode(activeMode);
       setDate(new Date().toISOString().split('T')[0]);
 
-      const initialQty = '1';
+      const cat = holding.category;
+      const holdingIsCommodity =
+        cat === 'Digital Gold' ||
+        cat === 'Digital Silver' ||
+        cat === 'Digital Platinum' ||
+        cat === 'Gold' ||
+        cat === 'Silver' ||
+        cat === 'Platinum';
+      const preferredUnit: CommodityWeightUnit =
+        holdingIsCommodity && holding.primaryInvestment?.weightUnit === 'mg'
+          ? 'mg'
+          : 'g';
+      setWeightUnit(preferredUnit);
+
+      const initialQty = holdingIsCommodity && preferredUnit === 'mg' ? '500' : '1';
       setQuantity(initialQty);
 
       const targetPrice = holding.metrics.currentPrice
@@ -60,7 +96,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         : '';
 
       setPrice(targetPrice);
-      recalculateAmount(initialQty, targetPrice);
+      const q = parseFloat(initialQty);
+      const p = parseFloat(targetPrice);
+      const effectiveQty = holdingIsCommodity ? convertWeightToGrams(q, preferredUnit) : q;
+      if (!isNaN(effectiveQty) && !isNaN(p) && effectiveQty > 0 && p > 0) {
+        setAmount((effectiveQty * p).toFixed(2));
+      } else {
+        setAmount('');
+      }
 
       setCharges('0');
       setReference('');
@@ -72,31 +115,32 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const handleQuantityChange = (val: string) => {
     setQuantity(val);
     setValidationError('');
-    recalculateAmount(val, price);
+    recalculateAmount(val, price, weightUnit, isCommodity);
   };
 
   const handlePriceChange = (val: string) => {
     setPrice(val);
     setValidationError('');
-    recalculateAmount(quantity, val);
+    if (val.trim() === '') {
+      return;
+    }
+    recalculateAmount(quantity, val, weightUnit, isCommodity);
+  };
+
+  const handleWeightUnitChange = (nextUnit: CommodityWeightUnit) => {
+    setWeightUnit(nextUnit);
+    setValidationError('');
+    recalculateAmount(quantity, price, nextUnit, isCommodity);
   };
 
   if (!isOpen || !holding) return null;
 
-  const category = holding.category;
   const isMutualFund = category === 'Mutual Funds';
-  const isCommodity =
-    category === 'Digital Gold' ||
-    category === 'Digital Silver' ||
-    category === 'Digital Platinum' ||
-    category === 'Gold' ||
-    category === 'Silver' ||
-    category === 'Platinum';
 
   const quantityLabel = isMutualFund
     ? 'Units'
     : isCommodity
-    ? 'Weight (grams)'
+    ? `Weight (${weightUnit})`
     : 'Quantity / Shares';
   const priceLabel = isMutualFund
     ? 'NAV (₹)'
@@ -111,30 +155,48 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setValidationError('');
     if (newMode === 'SELL') {
       const currentQ = parseFloat(quantity);
-      if (!isNaN(currentQ) && currentQ > availableQty && availableQty > 0) {
-        const resetQty = String(availableQty);
+      const currentGrams = isCommodity ? convertWeightToGrams(currentQ, weightUnit) : currentQ;
+      if (!isNaN(currentGrams) && currentGrams > availableQty && availableQty > 0) {
+        const resetQty = String(
+          isCommodity ? convertGramsToUnit(availableQty, weightUnit) : availableQty
+        );
         setQuantity(resetQty);
-        recalculateAmount(resetQty, price);
+        recalculateAmount(resetQty, price, weightUnit, isCommodity);
         return;
       }
     }
-    recalculateAmount(quantity, price);
+    recalculateAmount(quantity, price, weightUnit, isCommodity);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError('');
 
-    const parsedQty = parseFloat(quantity);
-    const parsedPrice = parseFloat(price);
+    const parsedRawQty = parseFloat(quantity);
+    const parsedQty = isCommodity
+      ? convertWeightToGrams(parsedRawQty, weightUnit)
+      : parsedRawQty;
+    const priceTrimmed = price.trim();
+    const parsedPrice = priceTrimmed === '' ? 0 : parseFloat(priceTrimmed);
     const parsedCharges = parseFloat(charges) || 0;
+    const amountTrimmed = amount.trim();
+    const parsedAmount = amountTrimmed === '' ? 0 : parseFloat(amountTrimmed);
 
-    if (isNaN(parsedQty) || parsedQty <= 0) {
+    if (isNaN(parsedRawQty) || !isFinite(parsedRawQty) || parsedQty <= 0) {
       setValidationError(`${quantityLabel} must be greater than 0.`);
       return;
     }
 
-    if (isNaN(parsedPrice) || parsedPrice <= 0) {
+    if (isCommodity) {
+      if (priceTrimmed !== '' && (isNaN(parsedPrice) || !isFinite(parsedPrice) || parsedPrice <= 0)) {
+        setValidationError(`${priceLabel} must be greater than 0.`);
+        return;
+      }
+      if (amountTrimmed !== '' && (isNaN(parsedAmount) || !isFinite(parsedAmount) || parsedAmount < 0)) {
+        setValidationError('Amount cannot be negative or invalid.');
+        return;
+      }
+    } else if (isNaN(parsedPrice) || !isFinite(parsedPrice) || parsedPrice <= 0) {
       setValidationError(`${priceLabel} must be greater than 0.`);
       return;
     }
@@ -152,32 +214,43 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     // SELL validation
     if (mode === 'SELL') {
       if (availableQty <= 0) {
-        const msg = `You have 0 ${quantityLabel.toLowerCase()} available to sell.`;
+        const msg = `You have 0 ${isCommodity ? 'weight' : quantityLabel.toLowerCase()} available to sell.`;
         setValidationError(msg);
         showToast(msg, 'warning');
         return;
       }
 
       if (parsedQty > availableQty + 0.00001) {
-        const msg = `You only have ${availableQty.toLocaleString(undefined, {
-          maximumFractionDigits: 4,
-        })} ${quantityLabel.toLowerCase()} available to sell.`;
+        const availText = isCommodity
+          ? formatCommodityWeight(availableQty, 'auto')
+          : `${availableQty.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${quantityLabel.toLowerCase()}`;
+        const msg = `You only have ${availText} available to sell.`;
         setValidationError(msg);
         showToast(msg, 'warning');
         return;
       }
     }
 
-    const parsedAmount = parseFloat(amount);
+    const effectivePrice =
+      isCommodity && priceTrimmed === ''
+        ? parsedAmount > 0 && parsedQty > 0
+          ? Math.round((parsedAmount / parsedQty) * 100) / 100
+          : 0
+        : parsedPrice;
+
     const effectiveAmount =
-      !isNaN(parsedAmount) && parsedAmount > 0 ? parsedAmount : parsedQty * parsedPrice;
+      !isNaN(parsedAmount) && parsedAmount > 0
+        ? Math.round(parsedAmount * 100) / 100
+        : effectivePrice > 0
+          ? Math.round(parsedQty * effectivePrice * 100) / 100
+          : 0;
 
     const newTx: Transaction = {
       id: 'tx_' + Math.random().toString(36).substring(2, 11),
       investmentId: holding.primaryInvestment.id,
       type: mode,
       quantity: parsedQty,
-      price: parsedPrice,
+      price: effectivePrice,
       amount: effectiveAmount,
       charges: Math.max(0, parsedCharges),
       date,
@@ -260,10 +333,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 p-3 rounded-xl flex items-center justify-between text-[11px]">
             <span>Available to Sell:</span>
             <span className="font-extrabold text-xs">
-              {availableQty.toLocaleString(undefined, {
-                maximumFractionDigits: 4,
-              })}{' '}
-              {quantityLabel}
+              {isCommodity
+                ? formatCommodityWeight(availableQty, 'auto')
+                : `${availableQty.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${quantityLabel}`}
             </span>
           </div>
         )}
@@ -289,61 +361,79 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               />
             </div>
 
-            {/* Quantity / Units Stepper Control */}
+            {/* Quantity / Units Stepper Control (with g / mg unit selector for commodities) */}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
                 {quantityLabel} <span className="text-rose-500">*</span>
               </label>
-              <div className="flex items-center gap-2.5 w-full">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const current = parseFloat(quantity) || 1;
-                    const step = isCommodity ? 0.5 : 1;
-                    const next = Math.max(isCommodity ? 0.1 : 1, Math.round((current - step) * 10000) / 10000);
-                    if (next < current) {
-                      handleQuantityChange(String(next));
-                    }
-                  }}
-                  disabled={(parseFloat(quantity) || 0) <= (isCommodity ? 0.1 : 1)}
-                  aria-label={`Decrease ${quantityLabel.toLowerCase()}`}
-                  className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer shadow-xs"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
+              <div className="flex items-center gap-2 w-full">
+                {!isCommodity && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const current = parseFloat(quantity) || 1;
+                      const next = Math.max(1, Math.round((current - 1) * 10000) / 10000);
+                      if (next < current) {
+                        handleQuantityChange(String(next));
+                      }
+                    }}
+                    disabled={(parseFloat(quantity) || 0) <= 1}
+                    aria-label={`Decrease ${quantityLabel.toLowerCase()}`}
+                    className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer shadow-xs"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                )}
 
                 <input
                   type="number"
                   step="any"
                   min={isCommodity ? '0.0001' : '1'}
-                  max={mode === 'SELL' ? availableQty : undefined}
+                  max={
+                    mode === 'SELL'
+                      ? isCommodity
+                        ? convertGramsToUnit(availableQty, weightUnit)
+                        : availableQty
+                      : undefined
+                  }
                   required
-                  placeholder={isCommodity ? '0.5' : '1'}
+                  placeholder={isCommodity ? (weightUnit === 'mg' ? '500' : '0.5') : '1'}
                   value={quantity}
                   onChange={(e) => handleQuantityChange(e.target.value)}
-                  className="w-full min-w-[75px] text-center px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 text-sm font-extrabold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none transition-all"
+                  className={`w-full min-w-[75px] ${isCommodity ? 'text-left' : 'text-center'} px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 text-sm font-extrabold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-900 dark:text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none transition-all`}
                 />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const current = parseFloat(quantity) || 0;
-                    const step = isCommodity ? 0.5 : 1;
-                    const max = mode === 'SELL' ? availableQty : 9999999;
-                    if (current < max) {
-                      const next = Math.round((current + step) * 10000) / 10000;
-                      handleQuantityChange(String(mode === 'SELL' ? Math.min(next, availableQty) : next));
+                {isCommodity ? (
+                  <select
+                    aria-label="Transaction weight unit"
+                    value={weightUnit}
+                    onChange={(e) => handleWeightUnitChange(e.target.value as CommodityWeightUnit)}
+                    className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0d0f17] text-xs font-extrabold text-slate-900 dark:text-white outline-none focus:border-indigo-500 cursor-pointer shrink-0"
+                  >
+                    <option value="g">g</option>
+                    <option value="mg">mg</option>
+                  </select>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const current = parseFloat(quantity) || 0;
+                      const max = mode === 'SELL' ? availableQty : 9999999;
+                      if (current < max) {
+                        const next = Math.round((current + 1) * 10000) / 10000;
+                        handleQuantityChange(String(mode === 'SELL' ? Math.min(next, availableQty) : next));
+                      }
+                    }}
+                    disabled={
+                      mode === 'SELL' &&
+                      (parseFloat(quantity) || 0) >= availableQty
                     }
-                  }}
-                  disabled={
-                    mode === 'SELL' &&
-                    (parseFloat(quantity) || 0) >= availableQty
-                  }
-                  aria-label={`Increase ${quantityLabel.toLowerCase()}`}
-                  className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer shadow-xs"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
+                    aria-label={`Increase ${quantityLabel.toLowerCase()}`}
+                    className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer shadow-xs"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -352,13 +442,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             {/* Price / NAV */}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
-                {priceLabel} <span className="text-rose-500">*</span>
+                {priceLabel} {isCommodity ? '(Optional)' : <span className="text-rose-500">*</span>}
               </label>
               <input
                 type="number"
                 step="any"
-                min="0.01"
-                required
+                min="0"
+                required={!isCommodity}
                 placeholder="0.00"
                 value={price}
                 onChange={(e) => handlePriceChange(e.target.value)}
@@ -366,14 +456,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               />
             </div>
 
-            {/* Calculated Amount */}
+            {/* Amount Paid / Calculated Amount */}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
-                Calculated Amount (₹)
+                {isCommodity ? 'Amount Paid (₹) (Optional)' : 'Calculated Amount (₹)'}
               </label>
               <input
                 type="number"
                 step="any"
+                min="0"
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -386,7 +477,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             {/* Charges */}
             <div>
               <label className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 mb-1">
-                Charges (₹)
+                Charges / GST (₹)
               </label>
               <input
                 type="number"

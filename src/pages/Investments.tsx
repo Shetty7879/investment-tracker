@@ -30,6 +30,7 @@ import {
   matchesPortfolioCategoryTab,
   type PortfolioCategoryTab,
 } from '../utils/portfolioFilters';
+import { formatCommodityWeight, isDigitalGoldOrSilverType } from '../utils/commodityForm';
 
 type SortOptionType =
   | 'latest-investment'
@@ -694,10 +695,14 @@ export const Investments: React.FC = () => {
                                 </span>
                               </td>
                               <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                                {tx.quantity?.toLocaleString(undefined, { maximumFractionDigits: 4 }) || 0}
+                                {isDigitalGoldOrSilverType(selectedHolding.category)
+                                  ? formatCommodityWeight(tx.quantity || 0, 'auto')
+                                  : (tx.quantity?.toLocaleString(undefined, { maximumFractionDigits: 4 }) || 0)}
                               </td>
                               <td className="px-3 py-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                                {formatCurrency(tx.price || 0)}
+                                {isDigitalGoldOrSilverType(selectedHolding.category) && !(tx.price > 0)
+                                  ? '—'
+                                  : formatCurrency(tx.price || 0)}
                               </td>
                               <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap">
                                 <span className={tx.type === 'BUY' ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}>
