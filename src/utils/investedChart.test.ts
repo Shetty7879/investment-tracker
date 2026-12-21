@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildInvestedChartSeries,
   computeEvenDateTicks,
+  computeTooltipPlacement,
   computeYAxisScale,
   formatChartTickDate,
   formatCompactInrAxis,
@@ -105,22 +106,69 @@ describe('investedChart utilities', () => {
     expect(shortTicks).toEqual(['2026-11-01', '2026-11-02']);
   });
 
-  it('computes honest, compact Y-axis domains and ticks', () => {
+  it('computes honest, always zero-based Y-axis domains and snug rounded ticks', () => {
     const empty = computeYAxisScale([]);
     expect(empty.domain).toEqual([0, 1000]);
 
     const flat = computeYAxisScale([50000, 50000, 50000]);
     expect(flat.domain[0]).toBe(0);
     expect(flat.domain[1]).toBeGreaterThanOrEqual(50000);
+    expect(flat.domain[1]).toBeLessThanOrEqual(65000);
 
     const growth = computeYAxisScale([0, 25000, 100000]);
     expect(growth.domain[0]).toBe(0);
     expect(growth.domain[1]).toBeGreaterThanOrEqual(100000);
 
-    // High-floor steady history tightens lower bound without dropping below 0
+    // High-floor steady history MUST stay zero-based with snug ceiling (no distorted baseline)
     const steady = computeYAxisScale([95000, 100000, 105000]);
-    expect(steady.domain[0]).toBeGreaterThan(0);
-    expect(steady.domain[0]).toBeLessThanOrEqual(95000);
+    expect(steady.domain[0]).toBe(0);
     expect(steady.domain[1]).toBeGreaterThanOrEqual(105000);
+    expect(steady.domain[1]).toBeLessThanOrEqual(130000);
+  });
+
+  it('positions tooltips close to the active point and flips cleanly near chart boundaries', () => {
+    const base = {
+      tooltipWidth: 164,
+      tooltipHeight: 56,
+      containerWidth: 600,
+      containerHeight: 260,
+      gap: 12,
+      edgePadding: 8,
+    };
+
+    // Middle point: centered right above the dot
+    const mid = computeTooltipPlacement({ ...base, pointX: 300, pointY: 160 });
+    expect(mid.placement).toBe('above');
+    expect(mid.horizontalAlign).toBe('center');
+    expect(mid.left).toBe(218);
+    expect(mid.top).toBe(92);
+
+    // Near top edge: flips neatly below the dot
+    const topEdge = computeTooltipPlacement({ ...base, pointX: 300, pointY: 30 });
+    expect(topEdge.placement).toBe('below');
+    expect(topEdge.top).toBe(42);
+
+    // Near left edge: shifts/flips right so it stays fully visible
+    const leftEdge = computeTooltipPlacement({ ...base, pointX: 30, pointY: 140 });
+    expect(leftEdge.horizontalAlign).toBe('right');
+    expect(leftEdge.left).toBe(42);
+    expect(leftEdge.left + base.tooltipWidth).toBeLessThanOrEqual(base.containerWidth - base.edgePadding);
+
+    // Near right edge: flips left so it never clips outside the right boundary
+    const rightEdge = computeTooltipPlacement({ ...base, pointX: 580, pointY: 140 });
+    expect(rightEdge.horizontalAlign).toBe('left');
+    expect(rightEdge.left + base.tooltipWidth).toBeLessThanOrEqual(base.containerWidth - base.edgePadding);
+
+    // Narrow 320px mobile container: stays strictly inside [8, 312]
+    const mobileEdge = computeTooltipPlacement({
+      ...base,
+      containerWidth: 320,
+      containerHeight: 220,
+      pointX: 310,
+      pointY: 20,
+    });
+    expect(mobileEdge.placement).toBe('below');
+    expect(mobileEdge.left).toBeGreaterThanOrEqual(8);
+    expect(mobileEdge.left + base.tooltipWidth).toBeLessThanOrEqual(312);
   });
 });

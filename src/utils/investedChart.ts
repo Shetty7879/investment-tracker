@@ -154,6 +154,7 @@ export const computeEvenDateTicks = (
 
 /**
  * Returns a human-friendly rounded step size for chart Y-axis ticks.
+ * Uses fine-grained multipliers so the zero-based ceiling stays snug without distorting scale.
  */
 const getNiceStep = (roughStep: number): number => {
   if (roughStep <= 0 || !Number.isFinite(roughStep)) return 1000;
@@ -162,59 +163,129 @@ const getNiceStep = (roughStep: number): number => {
 
   let niceFraction: number;
   if (fraction <= 1) niceFraction = 1;
+  else if (fraction <= 1.5) niceFraction = 1.5;
   else if (fraction <= 2) niceFraction = 2;
   else if (fraction <= 2.5) niceFraction = 2.5;
+  else if (fraction <= 3) niceFraction = 3;
+  else if (fraction <= 4) niceFraction = 4;
   else if (fraction <= 5) niceFraction = 5;
+  else if (fraction <= 6) niceFraction = 6;
+  else if (fraction <= 8) niceFraction = 8;
   else niceFraction = 10;
 
   return niceFraction * Math.pow(10, exponent);
 };
 
 /**
- * Computes tight, honest Y-axis domain and clean rounded ticks to minimize vertical whitespace
- * while preserving proportional clarity.
+ * Computes an accurate, always zero-based Y-axis domain and clean rounded ticks.
+ * Keeps ceiling tight (~6% headroom) so small historical movements stay readable without distorting scale.
  */
 export const computeYAxisScale = (
   values: number[],
-  targetTickCount = 4
+  targetTickCount = 5
 ): { domain: [number, number]; ticks: number[] } => {
   const cleanValues = values.filter((v) => Number.isFinite(v) && v >= 0);
   if (cleanValues.length === 0) {
     return { domain: [0, 1000], ticks: [0, 500, 1000] };
   }
 
-  const minVal = Math.min(...cleanValues);
   const maxVal = Math.max(...cleanValues);
-
   if (maxVal === 0) {
     return { domain: [0, 1000], ticks: [0, 500, 1000] };
   }
 
   const tickIntervals = Math.max(2, targetTickCount - 1);
-
-  // Anchor at 0 when series starts low or is flat, so scale is never visually distorted.
-  if (minVal === maxVal || minVal <= maxVal * 0.55) {
-    const roughMax = maxVal * 1.1;
-    const step = getNiceStep(roughMax / tickIntervals);
-    const top = Math.ceil(roughMax / step) * step;
-    const ticks: number[] = [];
-    for (let v = 0; v <= top + step * 0.001; v += step) {
-      ticks.push(Math.round(v * 100) / 100);
-    }
-    return { domain: [0, top], ticks };
-  }
-
-  // Tighter cushion for higher-floor ranges (e.g. steady 1M/3M history)
-  const spread = maxVal - minVal;
-  const paddedMin = Math.max(0, minVal - Math.max(spread * 0.25, maxVal * 0.05));
-  const paddedMax = maxVal + Math.max(spread * 0.15, maxVal * 0.03);
-  const step = getNiceStep((paddedMax - paddedMin) / tickIntervals);
-  const bottom = Math.max(0, Math.floor(paddedMin / step) * step);
-  const top = Math.ceil(paddedMax / step) * step;
+  const roughMax = maxVal * 1.06;
+  const step = getNiceStep(roughMax / tickIntervals);
+  const top = Math.ceil(roughMax / step) * step;
 
   const ticks: number[] = [];
-  for (let v = bottom; v <= top + step * 0.001; v += step) {
+  for (let v = 0; v <= top + step * 0.001; v += step) {
     ticks.push(Math.round(v * 100) / 100);
   }
-  return { domain: [bottom, top], ticks };
+  return { domain: [0, top], ticks };
+};
+
+export interface TooltipPlacementInput {
+  pointX: number;
+  pointY: number;
+  tooltipWidth: number;
+  tooltipHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  gap?: number;
+  edgePadding?: number;
+}
+
+export interface TooltipPlacementResult {
+  left: number;
+  top: number;
+  placement: 'above' | 'below';
+  horizontalAlign: 'left' | 'center' | 'right';
+}
+
+/**
+ * Positions the chart tooltip directly next to the active data point and automatically
+ * flips above/below and shifts left/right near chart boundaries to prevent clipping.
+ */
+export const computeTooltipPlacement = ({
+  pointX,
+  pointY,
+  tooltipWidth,
+  tooltipHeight,
+  containerWidth,
+  containerHeight,
+  gap = 12,
+  edgePadding = 8,
+}: TooltipPlacementInput): TooltipPlacementResult => {
+  const safeContainerW = Math.max(containerWidth, tooltipWidth + edgePadding * 2);
+  const safeContainerH = Math.max(containerHeight, tooltipHeight + edgePadding * 2);
+
+  // Horizontal: prefer centered over the active point, shifting cleanly near left/right edges
+  const centeredLeft = pointX - tooltipWidth / 2;
+  const maxLeft = safeContainerW - tooltipWidth - edgePadding;
+  let left = centeredLeft;
+  let horizontalAlign: TooltipPlacementResult['horizontalAlign'] = 'center';
+
+  if (centeredLeft < edgePadding) {
+    // Flip to the right side of the dot when room allows so tooltip stays close to it
+    const rightSideLeft = pointX + gap;
+    if (rightSideLeft + tooltipWidth <= safeContainerW - edgePadding) {
+      left = rightSideLeft;
+    } else {
+      left = edgePadding;
+    }
+    horizontalAlign = 'right';
+  } else if (centeredLeft > maxLeft) {
+    // Flip to the left side of the dot when near the right edge
+    const leftSideLeft = pointX - tooltipWidth - gap;
+    if (leftSideLeft >= edgePadding) {
+      left = leftSideLeft;
+    } else {
+      left = maxLeft;
+    }
+    horizontalAlign = 'left';
+  }
+
+  // Vertical: prefer right above the point; flip below when too close to the top boundary
+  const aboveTop = pointY - tooltipHeight - gap;
+  const belowTop = pointY + gap;
+  const maxTop = safeContainerH - tooltipHeight - edgePadding;
+
+  let placement: TooltipPlacementResult['placement'] = 'above';
+  let top = aboveTop;
+
+  if (aboveTop < edgePadding) {
+    placement = 'below';
+    top = belowTop <= maxTop ? belowTop : maxTop;
+  } else if (aboveTop > maxTop) {
+    top = maxTop;
+  }
+
+  return {
+    left: Math.round(Math.max(edgePadding, Math.min(maxLeft, left))),
+    top: Math.round(Math.max(edgePadding, Math.min(maxTop, top))),
+    placement,
+    horizontalAlign,
+  };
 };
