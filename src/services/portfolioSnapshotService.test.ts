@@ -261,4 +261,151 @@ describe('Portfolio Snapshot Engine & Growth Curve Logic', () => {
     expect(jan6Snap?.marketValue).toBe(0);
     expect(jan6Snap?.holdingsBreakdown).toHaveLength(0);
   });
+
+  it('preserves cumulative historical cost basis across 1M, 3M, 6M, 1Y and ALL filters', () => {
+    const investments: Investment[] = [
+      mockInv({
+        id: 'inv-multi',
+        assetName: 'Reliance Industries',
+        symbol: 'RELIANCE',
+        quantity: 6,
+        buyPrice: 1000,
+        investedAmount: 6500,
+        purchaseDate: '2025-06-01',
+        buyDate: '2025-06-01',
+      }),
+    ];
+
+    const transactions: Transaction[] = [
+      mockTx({
+        id: 'tx-b1',
+        investmentId: 'inv-multi',
+        type: 'BUY',
+        quantity: 5,
+        price: 1000,
+        amount: 5000,
+        date: '2025-06-01',
+      }),
+      mockTx({
+        id: 'tx-b2',
+        investmentId: 'inv-multi',
+        type: 'BUY',
+        quantity: 5,
+        price: 1200,
+        amount: 6000,
+        date: '2026-02-01',
+      }),
+      // Partial sell at a higher price (1500) must reduce cost basis by avg cost (1100/sh), not proceeds
+      mockTx({
+        id: 'tx-s1',
+        investmentId: 'inv-multi',
+        type: 'SELL',
+        quantity: 4,
+        price: 1500,
+        amount: 6000,
+        date: '2026-09-15',
+      }),
+    ];
+
+    const allSnaps = generatePortfolioSnapshots({ investments, transactions, dateFilter: 'ALL' });
+    const latestAll = allSnaps[allSnaps.length - 1];
+    expect(latestAll.investedCapital).toBe(6600); // 6 remaining * avg cost 1100
+
+    (['1M', '3M', '6M', '1Y'] as const).forEach((range) => {
+      const ranged = generatePortfolioSnapshots({ investments, transactions, dateFilter: range });
+      expect(ranged.length).toBeGreaterThan(0);
+      expect(ranged[ranged.length - 1].investedCapital).toBe(6600);
+    });
+
+    // First day of 1M range must already reflect prior cumulative cost basis (6600)
+    const oneMonth = generatePortfolioSnapshots({ investments, transactions, dateFilter: '1M' });
+    expect(oneMonth[0].investedCapital).toBe(6600);
+  });
+
+  it('does not leak legacy investedAmount before the first explicit transaction date', () => {
+    const investments: Investment[] = [
+      mockInv({
+        id: 'inv-dated',
+        assetName: 'HDFC Bank',
+        symbol: 'HDFCBANK',
+        quantity: 5,
+        buyPrice: 1000,
+        investedAmount: 5000,
+        purchaseDate: '2026-01-01',
+        buyDate: '2026-01-01',
+      }),
+    ];
+
+    const transactions: Transaction[] = [
+      mockTx({
+        id: 'tx-late',
+        investmentId: 'inv-dated',
+        type: 'BUY',
+        quantity: 5,
+        price: 1000,
+        amount: 5000,
+        date: '2026-01-10',
+      }),
+    ];
+
+    const snapshots = generatePortfolioSnapshots({ investments, transactions });
+    const jan5 = snapshots.find(s => s.date === '2026-01-05');
+    const jan10 = snapshots.find(s => s.date === '2026-01-10');
+    expect(jan5?.investedCapital).toBe(0);
+    expect(jan10?.investedCapital).toBe(5000);
+  });
+
+  it('handles same-day BUY and SELL and commodity fractional dust cleanly', () => {
+    const investments: Investment[] = [
+      mockInv({
+        id: 'gold-1',
+        assetName: 'Digital Gold',
+        assetType: 'Digital Gold',
+        category: 'Digital Gold',
+        quantity: 0,
+        buyPrice: 8000,
+        buyPricePerGram: 8000,
+        weightGrams: 0,
+        investedAmount: 0,
+        purchaseDate: '2026-03-01',
+        buyDate: '2026-03-01',
+      }),
+    ];
+
+    const transactions: Transaction[] = [
+      // Deliberately list SELL before BUY on the same day
+      mockTx({
+        id: 'tx-sell-same',
+        investmentId: 'gold-1',
+        type: 'SELL',
+        quantity: 0.3,
+        price: 9000,
+        amount: 2700,
+        date: '2026-03-01',
+      }),
+      mockTx({
+        id: 'tx-buy-1',
+        investmentId: 'gold-1',
+        type: 'BUY',
+        quantity: 0.1,
+        price: 8000,
+        amount: 800,
+        date: '2026-03-01',
+      }),
+      mockTx({
+        id: 'tx-buy-2',
+        investmentId: 'gold-1',
+        type: 'BUY',
+        quantity: 0.2,
+        price: 8000,
+        amount: 1600,
+        date: '2026-03-01',
+      }),
+    ];
+
+    const snapshots = generatePortfolioSnapshots({ investments, transactions });
+    const mar1 = snapshots.find(s => s.date === '2026-03-01');
+    expect(mar1?.investedCapital).toBe(0);
+    expect(mar1?.holdingsBreakdown).toHaveLength(0);
+  });
 });
