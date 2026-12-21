@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useMemo } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { usePortfolio } from '../hooks/usePortfolio';
 import {
@@ -10,21 +10,17 @@ import {
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
   Tooltip,
   PieChart,
   Pie,
   Cell,
 } from 'recharts';
-import { InvestmentModal } from '../components/InvestmentModal';
 import { AssetLogo } from '../components/AssetLogo';
 import { PortfolioCategoryTabs } from '../components/PortfolioCategoryTabs';
 import { DigitalGoldSection } from '../components/DigitalGoldSection';
 import { ApplicationBreakdownSection } from '../components/ApplicationBreakdownSection';
+import { AmountInvestedChart } from '../components/AmountInvestedChart';
+import { buildInvestedChartSeries, type InvestedChartRange } from '../utils/investedChart';
 import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
 import {
   isDemoInvestment,
@@ -48,12 +44,13 @@ import {
 } from '../utils/portfolioFilters';
 import { isDigitalGoldOrSilverType } from '../utils/commodityForm';
 
-type ChartRange = '1M' | '3M' | '6M' | '1Y' | 'ALL';
-
-const CHART_RANGES: ChartRange[] = ['1M', '3M', '6M', '1Y', 'ALL'];
+const InvestmentModal = lazy(() =>
+  import('../components/InvestmentModal').then((m) => ({ default: m.InvestmentModal }))
+);
 
 export const Dashboard: React.FC = () => {
   const {
+    theme,
     formatCurrency,
     navigateTo,
     investments,
@@ -66,7 +63,7 @@ export const Dashboard: React.FC = () => {
   const { holdings } = usePortfolio();
 
   const [selectedCategory, setSelectedCategory] = useState<PortfolioCategoryTab>('All');
-  const [chartRange, setChartRange] = useState<ChartRange>('ALL');
+  const [chartRange, setChartRange] = useState<InvestedChartRange>('ALL');
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
 
   // Filter raw investments & transactions by active global dataTypeFilter and ownerFilter
@@ -154,8 +151,10 @@ export const Dashboard: React.FC = () => {
   }, [filteredTxs, categoryFilteredInvs]);
 
   // Historical snapshots of invested capital for selected category & range
-  const chartSeries = useMemo(() => {
-    if (categoryFilteredInvs.length === 0) return [];
+  const { points: chartPoints, hasHistory: hasChartHistory } = useMemo(() => {
+    if (categoryFilteredInvs.length === 0) {
+      return { points: [], hasHistory: false };
+    }
 
     const snapshots = generatePortfolioSnapshots({
       investments: categoryFilteredInvs,
@@ -163,11 +162,7 @@ export const Dashboard: React.FC = () => {
       dateFilter: chartRange === 'ALL' ? 'all-time' : chartRange,
     });
 
-    return snapshots.map((s) => ({
-      date: s.displayDate,
-      rawDate: s.date,
-      investedAmount: s.investedCapital,
-    }));
+    return buildInvestedChartSeries(snapshots);
   }, [categoryFilteredInvs, categoryFilteredTxs, chartRange]);
 
   // Asset allocation breakdown strictly by Amount Invested
@@ -220,7 +215,7 @@ export const Dashboard: React.FC = () => {
 
       {/* 2. Single Financial Summary Card: TOTAL AMOUNT INVESTED */}
       <section
-        className={`rounded-3xl bg-white dark:bg-[#0b0e14] p-5 sm:p-7 shadow-sm transition-colors ${
+        className={`rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0e14] p-4 sm:p-7 shadow-sm transition-colors ${
           selectedCategory === 'Digital Gold'
             ? 'border border-amber-500/35'
             : selectedCategory === 'Digital Silver'
@@ -271,17 +266,18 @@ export const Dashboard: React.FC = () => {
       </section>
 
       {/* 5. Shared Portfolio Category Tabs */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-center justify-between gap-3 flex-wrap min-w-0">
         <PortfolioCategoryTabs
           value={selectedCategory}
           onChange={setSelectedCategory}
           counts={categoryCounts}
+          className="w-full sm:w-auto"
         />
 
         <button
           type="button"
           onClick={() => navigateTo('portfolio')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer min-h-[36px]"
         >
           <span>Open My Portfolio</span>
           <ArrowUpRight className="w-3.5 h-3.5" />
@@ -309,110 +305,17 @@ export const Dashboard: React.FC = () => {
       {/* 4. Amount Invested Chart + 5. Asset Allocation Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* 4. Amount Invested Over Time (2/3 width on desktop) */}
-        <section className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm flex flex-col justify-between space-y-4 min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-3">
-            <div>
-              <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
-                Amount Invested Over Time
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 m-0 mt-0.5 font-medium">
-                Cumulative active acquisition cost for {selectedCategory === 'All' ? 'all holdings' : selectedCategory}
-              </p>
-            </div>
-
-            <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#10141e] border border-slate-200 dark:border-slate-800 p-1 self-start sm:self-auto">
-              {CHART_RANGES.map((range) => {
-                const active = chartRange === range;
-                return (
-                  <button
-                    key={range}
-                    type="button"
-                    onClick={() => setChartRange(range)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${active
-                      ? 'bg-emerald-500/15 dark:bg-[#0e1f17] text-slate-950 dark:text-white border-emerald-500/75 dark:border-emerald-400/65'
-                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                  >
-                    {range}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="h-[260px] sm:h-[300px] w-full">
-            {chartSeries.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center px-4">
-                <Layers className="w-8 h-8 text-slate-400 dark:text-slate-600 mb-2" />
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 m-0">
-                  No invested capital history yet
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-500 mt-1 max-w-sm">
-                  {categoryActiveHoldings.length === 0
-                    ? `No active holdings in ${selectedCategory}.`
-                    : 'Record purchases or holdings to visualize invested capital over time.'}
-                </p>
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%" debounce={50}>
-                <AreaChart
-                  data={chartSeries}
-                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient id="investedAmountGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="rgba(148, 163, 184, 0.14)"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="date"
-                    tick={{ fontSize: 11, fill: '#94a3b8' }}
-                    tickLine={false}
-                    axisLine={false}
-                    minTickGap={28}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: '#94a3b8' }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={72}
-                    tickFormatter={(val: number) => formatCurrency(val)}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0f131d',
-                      borderColor: '#1e293b',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                      color: '#f8fafc',
-                    }}
-                    formatter={(val) => [
-                      formatCurrency(Number(val) || 0),
-                      'Amount Invested',
-                    ]}
-                    labelStyle={{ color: '#94a3b8', fontWeight: 600, marginBottom: '4px' }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="investedAmount"
-                    stroke="#10b981"
-                    strokeWidth={2.25}
-                    fillOpacity={1}
-                    fill="url(#investedAmountGrad)"
-                    name="investedAmount"
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </section>
+        <AmountInvestedChart
+          points={chartPoints}
+          hasHistory={hasChartHistory}
+          totalInvested={overviewSummary.totalInvested}
+          selectedCategory={selectedCategory}
+          activeHoldingsCount={overviewSummary.activeCount}
+          range={chartRange}
+          onRangeChange={setChartRange}
+          theme={theme}
+          onAddInvestment={() => setIsAssetModalOpen(true)}
+        />
 
         {/* 5. Asset Allocation Based on Amount Invested (1/3 width on desktop) */}
         <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm flex flex-col space-y-4 min-w-0">
@@ -670,10 +573,14 @@ export const Dashboard: React.FC = () => {
       </section>
 
       {/* Add Investment Modal */}
-      <InvestmentModal
-        isOpen={isAssetModalOpen}
-        onClose={() => setIsAssetModalOpen(false)}
-      />
+      {isAssetModalOpen && (
+        <Suspense fallback={null}>
+          <InvestmentModal
+            isOpen={isAssetModalOpen}
+            onClose={() => setIsAssetModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

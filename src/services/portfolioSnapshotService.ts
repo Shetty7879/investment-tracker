@@ -42,7 +42,17 @@ const parseDateString = (dateStr: string): Date => {
 };
 
 /**
- * Formats YYYY-MM-DD into "25 Sep 2026" or "Sep 25, 2026"
+ * Formats a Date into local YYYY-MM-DD without UTC timezone drift.
+ */
+const formatLocalYMD = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+/**
+ * Formats YYYY-MM-DD into "25 Sep 2026"
  */
 export const formatSnapshotDate = (dateStr: string): string => {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -124,7 +134,7 @@ export const generatePortfolioSnapshots = (params: {
     minDateStr = allDates[0];
   }
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalYMD(new Date());
   if (minDateStr > todayStr) {
     minDateStr = todayStr;
   }
@@ -135,20 +145,19 @@ export const generatePortfolioSnapshots = (params: {
   const endDate = parseDateString(todayStr);
 
   while (currDate <= endDate) {
-    const y = currDate.getFullYear();
-    const m = String(currDate.getMonth() + 1).padStart(2, '0');
-    const d = String(currDate.getDate()).padStart(2, '0');
-    snapshotDates.push(`${y}-${m}-${d}`);
+    snapshotDates.push(formatLocalYMD(currDate));
     currDate.setDate(currDate.getDate() + 1);
   }
 
   const snapshots: PortfolioSnapshot[] = [];
 
   // Pre-group and pre-sort transactions by investmentId once before iterating snapshotDates
+  const txTypeOrder: Record<string, number> = { BUY: 0, SPLIT: 1, SELL: 2 };
   const txsByInvestment = new Map<string, { tx: Transaction; cleanDate: string; time: number }[]>();
   filteredTxs.forEach(tx => {
     const cleanDate = (tx.date || '2026-01-01').split('T')[0];
-    const entry = { tx, cleanDate, time: new Date(tx.date).getTime() };
+    const parsedTime = new Date(tx.date).getTime();
+    const entry = { tx, cleanDate, time: Number.isFinite(parsedTime) ? parsedTime : 0 };
     const list = txsByInvestment.get(tx.investmentId);
     if (list) {
       list.push(entry);
@@ -157,7 +166,12 @@ export const generatePortfolioSnapshots = (params: {
     }
   });
   txsByInvestment.forEach(list => {
-    list.sort((a, b) => a.time - b.time);
+    list.sort((a, b) => {
+      if (a.cleanDate !== b.cleanDate) return a.cleanDate.localeCompare(b.cleanDate);
+      const orderDiff = (txTypeOrder[a.tx.type] ?? 3) - (txTypeOrder[b.tx.type] ?? 3);
+      if (orderDiff !== 0) return orderDiff;
+      return a.time - b.time;
+    });
   });
 
   // Perform daily valuation for each snapshot date
@@ -173,7 +187,11 @@ export const generatePortfolioSnapshots = (params: {
 
     filteredInvs.forEach(inv => {
       const category = inv.category || inv.assetType || 'Stocks';
+      const isCommodity = isCommodityCategory(category);
+      const unitClean = (inv.weightUnit || (inv as { unit?: string }).unit || '').trim().toLowerCase();
+      const isMg = isCommodity && unitClean === 'mg' && inv.weightStorageUnit !== 'g';
       const invTxEntries = txsByInvestment.get(inv.id);
+      const hasExplicitTxs = !!(invTxEntries && invTxEntries.length > 0);
       const sortedTxs: Transaction[] = [];
       if (invTxEntries) {
         for (let i = 0; i < invTxEntries.length; i++) {
@@ -203,13 +221,16 @@ export const generatePortfolioSnapshots = (params: {
         totalNetCashInvested += (allottedQty * issuePrice) + (inv.charges ?? 0);
       } else {
         // Net Cash Invested tracking for regular assets
-        if (sortedTxs.length > 0) {
+        if (hasExplicitTxs) {
           sortedTxs.forEach(tx => {
             if (tx.type === 'BUY') {
               const cost = getEffectiveTransactionCost(tx, inv);
               totalNetCashInvested += cost + (tx.charges ?? 0);
             } else if (tx.type === 'SELL') {
-              const netProceeds = (tx.quantity * tx.price) - (tx.charges ?? 0);
+              const netProceeds =
+                typeof tx.amount === 'number' && tx.amount > 0
+                  ? tx.amount - (tx.charges ?? 0)
+                  : (tx.quantity * tx.price) - (tx.charges ?? 0);
               totalNetCashInvested -= Math.max(0, netProceeds);
             }
           });
@@ -225,18 +246,26 @@ export const generatePortfolioSnapshots = (params: {
       let qty = 0;
       let costBasis = 0;
 
-      if (sortedTxs.length > 0) {
+      if (hasExplicitTxs) {
         sortedTxs.forEach(tx => {
+          const rawTxQty = tx.quantity || 0;
+          const txQty = isMg && rawTxQty > 500 ? rawTxQty / 1000 : rawTxQty;
+
           if (tx.type === 'BUY') {
             const cost = getEffectiveTransactionCost(tx, inv);
-            qty += tx.quantity;
+            qty += txQty;
             costBasis += cost + (tx.charges ?? 0);
           } else if (tx.type === 'SELL') {
-            const soldQty = Math.min(tx.quantity, qty);
+            const soldQty = Math.min(txQty, qty);
             if (soldQty > 0) {
               const avgPriceBeforeSell = qty > 0 ? costBasis / qty : 0;
               qty -= soldQty;
-              costBasis = qty * avgPriceBeforeSell;
+              if (qty < 0.00001) {
+                qty = 0;
+                costBasis = 0;
+              } else {
+                costBasis = qty * avgPriceBeforeSell;
+              }
             }
           } else if (tx.type === 'SPLIT') {
             const ratioParts = (tx.ratio || '1:1').split(':');
@@ -250,7 +279,15 @@ export const generatePortfolioSnapshots = (params: {
       } else {
         // Fallback for legacy investments without explicit tx records
         const invDate = inv.buyDate || inv.purchaseDate || '2026-01-01';
-        if (isTxOnOrBeforeDate(invDate, dStr)) {
+        if (category === 'IPOs') {
+          const status = inv.ipoAllotmentStatus || inv.allotmentStatus || 'Applied';
+          if (status !== 'Sold' && isTxOnOrBeforeDate(invDate, dStr)) {
+            const allottedQty = inv.ipoQuantityAllotted ?? inv.quantity ?? 0;
+            const issuePrice = inv.ipoAllotmentPrice ?? inv.buyPrice ?? 0;
+            qty = allottedQty;
+            costBasis = allottedQty * issuePrice + (inv.charges ?? 0);
+          }
+        } else if (isTxOnOrBeforeDate(invDate, dStr)) {
           qty = inv.quantity ?? 1;
           costBasis = inv.investedAmount ?? ((inv.buyPrice ?? 0) * qty);
         }
@@ -366,8 +403,8 @@ export const generatePortfolioSnapshots = (params: {
     });
   });
 
-  // Reconcile final snapshot invested capital with current total invested
-  if (snapshots.length > 0) {
+  // Reconcile final snapshot invested capital with current total invested (real investments only)
+  if (snapshots.length > 0 && dataTypeFilter !== 'Demo' && filteredInvs.some(inv => !isDemoInvestment(inv))) {
     const finalSnap = snapshots[snapshots.length - 1];
     const currentTotalInvested = calculateTotalInvested(filteredInvs, filteredTxs);
 
@@ -407,7 +444,7 @@ export const filterSnapshotsByRange = (
     cutoffDate = parseDateString(customStart);
   }
 
-  const cutoffStr = cutoffDate.toISOString().split('T')[0];
+  const cutoffStr = formatLocalYMD(cutoffDate);
   const endStr = customEnd ? customEnd.split('T')[0] : '9999-12-31';
 
   const filtered = snapshots.filter(s => s.date >= cutoffStr && s.date <= endStr);
