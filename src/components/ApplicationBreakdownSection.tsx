@@ -1,9 +1,11 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Building2, Landmark, Layers } from 'lucide-react';
 import type { ApplicationBreakdownSummary, PortfolioCategoryTab } from '../utils/portfolioFilters';
-import { googleFavicon, googleFaviconV2, resolveProviderBrand } from '../utils/logoResolver';
-import { getCompanyInitials } from '../services/companyLogoService';
-import { isLogoFailed, markLogoFailed } from '../utils/logoCache';
+import {
+  markAppLogoFailed,
+  markAppLogoVerified,
+  resolveVerifiedAppLogo,
+} from '../utils/appLogos';
 
 interface ApplicationBreakdownSectionProps {
   summary: ApplicationBreakdownSummary;
@@ -44,8 +46,20 @@ const APP_ACCENTS: Record<
     bar: 'bg-cyan-500',
   },
   fampay: {
-    badge: 'bg-pink-500/15 text-pink-600 dark:text-pink-300 border-pink-500/30',
-    bar: 'bg-pink-500',
+    badge: 'bg-orange-500/15 text-orange-600 dark:text-orange-300 border-orange-500/30',
+    bar: 'bg-orange-500',
+  },
+  navi: {
+    badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30',
+    bar: 'bg-emerald-500',
+  },
+  zeny: {
+    badge: 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-600/30',
+    bar: 'bg-emerald-600',
+  },
+  'jio finance': {
+    badge: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30',
+    bar: 'bg-amber-500',
   },
   zerodha: {
     badge: 'bg-orange-500/15 text-orange-600 dark:text-orange-300 border-orange-500/30',
@@ -72,42 +86,33 @@ function getAppAccent(name: string): { badge: string; bar: string } {
 }
 
 const ApplicationLogo: React.FC<{ name: string }> = ({ name }) => {
-  const candidates = useMemo(() => {
-    const brand = resolveProviderBrand(name);
-    if (!brand?.domain) return [];
-    return [googleFaviconV2(brand.domain), googleFavicon(brand.domain)].filter(
-      (url) => !isLogoFailed(url)
-    );
-  }, [name]);
-
-  const [candidateIdx, setCandidateIdx] = useState(0);
-  const [failed, setFailed] = useState(candidates.length === 0);
+  const verifiedLogo = useMemo(() => resolveVerifiedAppLogo(name), [name]);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    setCandidateIdx(0);
-    setFailed(candidates.length === 0);
-  }, [candidates]);
+    setFailed(false);
+  }, [verifiedLogo?.url]);
 
   const accent = getAppAccent(name);
-  const currentSrc = !failed && candidateIdx < candidates.length ? candidates[candidateIdx] : null;
   const cleanLower = name.trim().toLowerCase();
 
-  if (currentSrc) {
+  if (verifiedLogo && !failed) {
     return (
-      <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-700/80 p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+      <div
+        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 overflow-hidden shadow-xs ${verifiedLogo.containerClass} ${verifiedLogo.paddingClass}`}
+      >
         <img
-          src={currentSrc}
-          alt={name}
-          loading="lazy"
-          className="w-full h-full object-contain rounded-md"
+          src={verifiedLogo.url}
+          alt={verifiedLogo.alt}
+          width={40}
+          height={40}
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-contain select-none"
+          onLoad={() => markAppLogoVerified(verifiedLogo.key, verifiedLogo.url)}
           onError={() => {
-            const failedSrc = candidates[candidateIdx];
-            if (failedSrc) markLogoFailed(failedSrc);
-            if (candidateIdx + 1 < candidates.length) {
-              setCandidateIdx((prev) => prev + 1);
-            } else {
-              setFailed(true);
-            }
+            markAppLogoFailed(verifiedLogo.key, verifiedLogo.url);
+            setFailed(true);
           }}
         />
       </div>
@@ -116,14 +121,16 @@ const ApplicationLogo: React.FC<{ name: string }> = ({ name }) => {
 
   return (
     <div
-      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 font-display font-bold text-xs ${accent.badge}`}
+      role="img"
+      aria-label={`${name} icon`}
+      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 ${accent.badge}`}
     >
       {cleanLower === 'bank' || cleanLower.includes('bank') ? (
-        <Landmark className="w-4 h-4" />
+        <Landmark className="w-4 h-4 sm:w-5 sm:h-5" />
       ) : cleanLower === 'other' ? (
-        <Layers className="w-4 h-4" />
+        <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
       ) : (
-        <span>{getCompanyInitials(name)}</span>
+        <Building2 className="w-4 h-4 sm:w-5 sm:h-5" />
       )}
     </div>
   );
