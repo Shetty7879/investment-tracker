@@ -10,6 +10,10 @@ import {
   applyRepaymentToPersonRecords,
   mutateRepaymentOnRecord,
   buildMarkedAllPaidForPerson,
+  splitPersonGroupsByCompletion,
+  filterAndSortPersonGroups,
+  isPersonGroupSettled,
+  roundRupees,
 } from './moneyTrackerService';
 
 describe('Money Tracker Feature Unit Tests', () => {
@@ -237,5 +241,140 @@ describe('Money Tracker Feature Unit Tests', () => {
     const finalSummary = buildPersonSummaries(settled, 'receive')[0];
     expect(finalSummary.remainingAmount).toBe(0);
     expect(finalSummary.status).toBe('Fully Paid');
+  });
+
+  test('separates Active (Pending/Partially Paid) and Completed History (Fully Paid) for Receive and Give, and moves people back on new loan or payment edit/delete', () => {
+    const initial: MoneyRecord[] = [
+      {
+        id: 'rec-rahul-1',
+        type: 'receive',
+        personName: 'Rahul',
+        amount: 1000.1,
+        amountPaid: 0,
+        date: '2026-03-01',
+        createdAt: '2026-03-01T00:00:00Z',
+        updatedAt: '2026-03-01T00:00:00Z',
+      },
+      {
+        id: 'rec-priya-1',
+        type: 'receive',
+        personName: 'Priya',
+        amount: 500,
+        amountPaid: 200,
+        payments: [{ id: 'p-priya-1', amount: 200, date: '2026-03-05', createdAt: '2026-03-05T00:00:00Z' }],
+        date: '2026-03-02',
+        createdAt: '2026-03-02T00:00:00Z',
+        updatedAt: '2026-03-05T00:00:00Z',
+      },
+      {
+        id: 'give-anita-1',
+        type: 'give',
+        personName: 'Anita',
+        amount: 0.3,
+        amountPaid: 0,
+        date: '2026-03-03',
+        createdAt: '2026-03-03T00:00:00Z',
+        updatedAt: '2026-03-03T00:00:00Z',
+      },
+    ];
+
+    // 1. Initial active state: Pending + Partially Paid
+    const initReceive = splitPersonGroupsByCompletion(buildPersonSummaries(initial, 'receive'));
+    expect(initReceive.active.map((g) => g.personName).sort()).toEqual(['Priya', 'Rahul']);
+    expect(initReceive.completed).toHaveLength(0);
+
+    // 2. Float-safe full payment moves Anita (give) & Rahul (receive) into Completed History
+    let records = applyRepaymentToPersonRecords({
+      records: initial,
+      personName: 'Rahul',
+      type: 'receive',
+      paymentAmount: 1000.1,
+      date: '2026-03-10',
+    });
+    records = applyRepaymentToPersonRecords({
+      records,
+      personName: 'Anita',
+      type: 'give',
+      paymentAmount: roundRupees(0.1 + 0.2),
+      date: '2026-03-11',
+    });
+
+    const afterSettleReceive = splitPersonGroupsByCompletion(buildPersonSummaries(records, 'receive'));
+    expect(afterSettleReceive.active.map((g) => g.personName)).toEqual(['Priya']);
+    expect(afterSettleReceive.completed.map((g) => g.personName)).toEqual(['Rahul']);
+    expect(isPersonGroupSettled(afterSettleReceive.completed[0])).toBe(true);
+    // Original record ID and payment history are preserved
+    expect(afterSettleReceive.completed[0].records[0].id).toBe('rec-rahul-1');
+    expect(afterSettleReceive.completed[0].transactions).toHaveLength(2);
+
+    const afterSettleGive = splitPersonGroupsByCompletion(buildPersonSummaries(records, 'give'));
+    expect(afterSettleGive.active).toHaveLength(0);
+    expect(afterSettleGive.completed.map((g) => g.personName)).toEqual(['Anita']);
+    expect(afterSettleGive.completed[0].remainingAmount).toBe(0);
+    expect(afterSettleGive.completed[0].status).toBe('Fully Paid');
+
+    // 3. Filter & search across Active vs Completed views
+    expect(
+      filterAndSortPersonGroups(buildPersonSummaries(records, 'receive'), {
+        viewMode: 'active',
+        statusFilter: 'Partially Paid',
+      }).map((g) => g.personName)
+    ).toEqual(['Priya']);
+    expect(
+      filterAndSortPersonGroups(buildPersonSummaries(records, 'receive'), {
+        viewMode: 'completed',
+        searchQuery: 'rahul',
+      }).map((g) => g.personName)
+    ).toEqual(['Rahul']);
+
+    // 4. Adding a new principal amount to fully paid Rahul moves him back to Active (Partially Paid)
+    const withNewLoan: MoneyRecord[] = [
+      ...records,
+      {
+        id: 'rec-rahul-2',
+        type: 'receive',
+        personName: 'Rahul',
+        amount: 400,
+        amountPaid: 0,
+        date: '2026-03-15',
+        createdAt: '2026-03-15T00:00:00Z',
+        updatedAt: '2026-03-15T00:00:00Z',
+      },
+    ];
+    const afterNewLoan = splitPersonGroupsByCompletion(buildPersonSummaries(withNewLoan, 'receive'));
+    expect(afterNewLoan.completed).toHaveLength(0);
+    const rahulActive = afterNewLoan.active.find((g) => g.personName === 'Rahul')!;
+    expect(rahulActive.totalAmount).toBe(1400.1);
+    expect(rahulActive.totalPaid).toBe(1000.1);
+    expect(rahulActive.remainingAmount).toBe(400);
+    expect(rahulActive.status).toBe('Partially Paid');
+    expect(rahulActive.records.map((r) => r.id).sort()).toEqual(['rec-rahul-1', 'rec-rahul-2']);
+
+    // 5. Deleting a payment on settled Anita moves her back to Active as Pending, and persists across JSON refresh
+    const anitaRec = records.find((r) => r.id === 'give-anita-1')!;
+    const anitaEdited = mutateRepaymentOnRecord({
+      record: anitaRec,
+      repaymentId: anitaRec.payments![0].id,
+      action: 'edit',
+      updatedAmount: 0.1,
+    });
+    const afterEditGive = splitPersonGroupsByCompletion(
+      buildPersonSummaries(records.map((r) => (r.id === 'give-anita-1' ? anitaEdited : r)), 'give')
+    );
+    expect(afterEditGive.active[0].status).toBe('Partially Paid');
+    expect(afterEditGive.active[0].remainingAmount).toBe(0.2);
+
+    const anitaDeleted = mutateRepaymentOnRecord({
+      record: anitaEdited,
+      repaymentId: anitaEdited.payments![0].id,
+      action: 'delete',
+    });
+    const persisted = JSON.parse(
+      JSON.stringify(withNewLoan.map((r) => (r.id === 'give-anita-1' ? anitaDeleted : r)))
+    ) as MoneyRecord[];
+    const refreshedGive = splitPersonGroupsByCompletion(buildPersonSummaries(persisted, 'give'));
+    expect(refreshedGive.active[0].status).toBe('Pending');
+    expect(refreshedGive.active[0].remainingAmount).toBe(0.3);
+    expect(refreshedGive.completed).toHaveLength(0);
   });
 });

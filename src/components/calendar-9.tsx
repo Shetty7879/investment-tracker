@@ -178,6 +178,18 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
     const trigger = triggerRef.current;
     if (!trigger || typeof window === 'undefined') return;
 
+    if (window.innerWidth < 640) {
+      setPopoverStyle({
+        position: 'fixed',
+        left: '50%',
+        top: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 99999,
+        maxWidth: 'calc(100vw - 16px)',
+      });
+      return;
+    }
+
     const rect = trigger.getBoundingClientRect();
     const estimatedHeight = 350;
     const estimatedWidth = Math.min(316, window.innerWidth - 16);
@@ -267,7 +279,7 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
             : isOpen
             ? 'border-indigo-500 ring-4 ring-indigo-500/10'
             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-        } bg-white dark:bg-[#0d0f17] py-2.5 px-3.5 text-xs font-bold text-slate-900 dark:text-white transition-all cursor-pointer disabled:opacity-50 min-h-[42px]`}
+        } bg-white dark:bg-[#0d0f17] py-2.5 px-3.5 text-xs font-bold text-slate-900 dark:text-white transition-all cursor-pointer disabled:opacity-50 min-h-[44px]`}
       >
         <div className="flex items-center gap-2 min-w-0">
           <CalendarIcon className="h-4 w-4 text-indigo-500 dark:text-indigo-400 shrink-0" />
@@ -281,16 +293,22 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
       {error && <p className="text-red-500 text-xs mt-1 font-semibold">{error}</p>}
 
       {isOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={popoverRef}
-          style={popoverStyle}
-          className="animate-in fade-in zoom-in-95 duration-150 shadow-2xl"
-        >
-          <Calendar9
-            selectedDate={parsedDate}
-            onSelectDate={handleDateSelect}
+        <>
+          <div
+            className="sm:hidden fixed inset-0 z-[99998] bg-slate-950/50 backdrop-blur-[1px]"
+            onClick={() => setIsOpen(false)}
           />
-        </div>,
+          <div
+            ref={popoverRef}
+            style={popoverStyle}
+            className="animate-in fade-in zoom-in-95 duration-150 shadow-2xl"
+          >
+            <Calendar9
+              selectedDate={parsedDate}
+              onSelectDate={handleDateSelect}
+            />
+          </div>
+        </>,
         document.body
       )}
     </div>

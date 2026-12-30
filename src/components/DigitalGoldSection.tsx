@@ -99,7 +99,7 @@ export const DigitalGoldSection: React.FC<DigitalGoldSectionProps> = ({
                   key={u.value}
                   type="button"
                   onClick={() => setDisplayUnit(u.value)}
-                  className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-md text-[10px] font-bold transition-colors cursor-pointer min-h-[36px] sm:min-h-[28px] ${
                     active
                       ? isSilver
                         ? 'bg-slate-700 text-white dark:bg-slate-200 dark:text-slate-900'
@@ -284,7 +284,7 @@ export const DigitalGoldSection: React.FC<DigitalGoldSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => onViewTransactions(h)}
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline cursor-pointer ${
+                        className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline cursor-pointer min-h-[38px] sm:min-h-[32px] py-1 ${
                           isSilver
                             ? 'text-slate-600 dark:text-slate-300'
                             : 'text-amber-600 dark:text-amber-400'
@@ -299,7 +299,7 @@ export const DigitalGoldSection: React.FC<DigitalGoldSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => onBuyGold(h)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer transition-colors min-h-[38px] sm:min-h-[32px]"
                         >
                           <PlusCircle className="w-3 h-3" />
                           <span>Buy</span>
@@ -309,7 +309,7 @@ export const DigitalGoldSection: React.FC<DigitalGoldSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => onSellGold(h)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer transition-colors min-h-[38px] sm:min-h-[32px]"
                         >
                           <MinusCircle className="w-3 h-3" />
                           <span>Sell</span>

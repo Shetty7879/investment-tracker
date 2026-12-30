@@ -71,7 +71,12 @@ export const EditProfile: React.FC<EditProfileProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto">
+        <div
+          className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Investor Profile"
+        >
           {/* Backdrop Overlay */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -82,19 +87,19 @@ export const EditProfile: React.FC<EditProfileProps> = ({
           />
 
           {/* Modal Container */}
-          <div className="relative w-full max-w-2xl z-[10000] my-auto pointer-events-none">
+          <div className="relative w-full sm:max-w-2xl z-[10000] my-0 sm:my-auto pointer-events-none">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
               transition={{ type: 'spring', damping: 22, stiffness: 320, mass: 0.8 }}
-              className="pointer-events-auto w-full rounded-3xl shadow-2xl border overflow-hidden 
+              className="pointer-events-auto w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col rounded-none sm:rounded-3xl shadow-2xl border overflow-hidden 
                          bg-[#F5F5F7] border-slate-200 
                          dark:bg-[#1C1C1E] dark:border-[#2C2C2E]"
             >
               {/* Header */}
-              <div className="flex items-center justify-between px-6 py-4 md:px-8 border-b border-slate-200/80 dark:border-slate-800">
-                <div>
+              <div className="flex items-center justify-between px-4 sm:px-6 py-4 md:px-8 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                <div className="min-w-0 pr-2">
                   <h2 className="text-lg font-extrabold text-slate-900 dark:text-white m-0">Edit Investor Profile</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 m-0 mt-0.5 font-medium">
                     Update your personal profile details and display preferences.
@@ -105,16 +110,16 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                   title="Close Modal"
                   aria-label="Close Modal"
                   onClick={onClose}
-                  className="p-2 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                  className="p-2 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
                 >
                   <X size={20} />
                 </button>
               </div>
 
               {/* Body */}
-              <div className="flex flex-col md:flex-row bg-white dark:bg-[#2C2C2E]">
+              <div className="flex-1 overflow-y-auto overscroll-contain flex flex-col md:flex-row bg-white dark:bg-[#2C2C2E]">
                 {/* Form Section */}
-                <form onSubmit={handleSubmit} className="flex-1 p-6 md:p-8 space-y-4">
+                <form onSubmit={handleSubmit} className="flex-1 p-4 sm:p-6 md:p-8 space-y-4">
                   <div className="space-y-1.5">
                     <label htmlFor="edit-fullName" className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#A1A1A6]">
                       Full Name
@@ -126,7 +131,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                       value={formData.fullName}
                       onChange={handleChange}
                       placeholder="e.g. Investor Profile"
-                      className="w-full px-4 py-2.5 rounded-xl border outline-none transition-all text-sm font-semibold
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border outline-none transition-all text-sm font-semibold
                                bg-white border-slate-200 text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
                                dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-white dark:focus:border-indigo-400"
                     />
@@ -140,10 +145,11 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                       id="edit-email"
                       name="email"
                       type="email"
+                      inputMode="email"
                       value={formData.email}
                       onChange={handleChange}
                       placeholder="e.g. investor@fridaytrack.app"
-                      className="w-full px-4 py-2.5 rounded-xl border outline-none font-semibold transition-all text-sm
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border outline-none font-semibold transition-all text-sm
                                bg-white border-slate-200 text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
                                dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-white dark:focus:border-indigo-400"
                     />
@@ -159,7 +165,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                         name="currency"
                         value={formData.currency}
                         onChange={handleChange}
-                        className="w-full px-4 py-2.5 rounded-xl border appearance-none outline-none text-sm font-semibold
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border appearance-none outline-none text-sm font-semibold
                                  bg-white border-slate-200 text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
                                  dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-white dark:focus:border-indigo-400 cursor-pointer"
                       >
@@ -178,7 +184,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                         name="investorTier"
                         value={formData.investorTier}
                         onChange={handleChange}
-                        className="w-full px-4 py-2.5 rounded-xl border appearance-none outline-none text-sm font-semibold
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border appearance-none outline-none text-sm font-semibold
                                  bg-white border-slate-200 text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
                                  dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-white dark:focus:border-indigo-400 cursor-pointer"
                       >
@@ -200,7 +206,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                       value={formData.avatarUrl}
                       onChange={handleChange}
                       placeholder="https://..."
-                      className="w-full px-4 py-2.5 rounded-xl border outline-none transition-all text-xs font-mono font-medium
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border outline-none transition-all text-xs font-mono font-medium
                                bg-white border-slate-200 text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
                                dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-white dark:focus:border-indigo-400"
                     />
@@ -211,7 +217,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                 <div className="w-full h-[1px] md:h-auto md:w-[1px] border-t md:border-t-0 md:border-l border-dashed border-slate-200 dark:border-[#48484A]" />
 
                 {/* Profile Preview Section */}
-                <div className="flex-1 p-8 px-6 flex flex-col items-center justify-center bg-slate-50/60 dark:bg-[#252527]">
+                <div className="flex-1 p-6 md:p-8 flex flex-col items-center justify-center bg-slate-50/60 dark:bg-[#252527]">
                   <span className="text-xs font-bold uppercase tracking-wider mb-4 text-slate-400 dark:text-[#A1A1A6]">
                     Profile Preview
                   </span>
@@ -223,14 +229,14 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=256&auto=format&fit=crop';
                       }}
-                      className="w-28 h-28 rounded-full object-cover shadow-md ring-4 ring-indigo-500/10 dark:ring-indigo-500/20"
+                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover shadow-md ring-4 ring-indigo-500/10 dark:ring-indigo-500/20"
                     />
                     <button
                       type="button"
                       onClick={handleAvatarChange}
                       title="Change Avatar Photo"
                       aria-label="Change Avatar Photo"
-                      className="absolute bottom-0 right-0 p-2 rounded-full shadow-md border 
+                      className="absolute bottom-0 right-0 p-2 rounded-full shadow-md border min-h-[38px] min-w-[38px] flex items-center justify-center
                                bg-white border-slate-200 text-slate-600 hover:text-indigo-600 hover:scale-110 transition-all
                                dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-gray-300 dark:hover:text-indigo-400 cursor-pointer"
                     >
@@ -255,7 +261,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="px-6 py-4 md:px-8 flex flex-col-reverse sm:flex-row items-center justify-between gap-4 bg-[#F5F5F7] dark:bg-[#1C1C1E]">
+              <div className="px-4 sm:px-6 py-4 md:px-8 flex flex-col-reverse sm:flex-row items-center justify-between gap-4 bg-[#F5F5F7] dark:bg-[#1C1C1E] border-t border-slate-200/80 dark:border-slate-800 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
                 <span className="text-xs text-slate-400 dark:text-slate-500 font-semibold">
                   Last updated: <span className="text-slate-700 dark:text-slate-300">{formData.lastUpdated || 'Today'}</span>
                 </span>
@@ -263,7 +269,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs border font-bold transition-all
+                    className="flex-1 sm:flex-none min-h-[44px] px-5 py-2.5 rounded-xl text-xs border font-bold transition-all
                              bg-white border-slate-200 text-slate-700 hover:bg-slate-100
                              dark:bg-[#3A3A3C] dark:border-[#48484A] dark:text-white dark:hover:bg-[#48484A] cursor-pointer"
                   >
@@ -272,7 +278,7 @@ export const EditProfile: React.FC<EditProfileProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSubmit()}
-                    className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md
+                    className="flex-1 sm:flex-none min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md
                              bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95
                              dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-600 cursor-pointer"
                   >

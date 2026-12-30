@@ -106,6 +106,14 @@ export const Reports: React.FC = () => {
 
   const { totalCurrent } = portfolioTotal;
 
+  const sortedTransactions = useMemo(() => {
+    return [...transactions].sort(
+      (a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime() ||
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [transactions]);
+
   // Filter raw investments by data type and owner filter
   const filteredInvs = useMemo(() => {
     return investments.filter(inv => {
@@ -224,16 +232,32 @@ export const Reports: React.FC = () => {
     return dates[0];
   }, [filteredInvs, filteredTxs]);
 
+  const eligibleHoldingsSignature = useMemo(() => {
+    const keys = new Set<string>();
+    filteredInvs.forEach(inv => {
+      const cat = String(inv.category || inv.assetType || 'Stocks');
+      keys.add(`${inv.symbol || ''}::${cat}`);
+    });
+    return Array.from(keys).sort().join('|');
+  }, [filteredInvs]);
+
   // Asynchronously fetch historical market prices for active holdings starting from earliestStartDate
   React.useEffect(() => {
     let isSubscribed = true;
     const loadPrices = async () => {
       setIsHistoricalPricesLoading(true);
       try {
-        const eligibleHoldings = filteredInvs.map(inv => ({
-          symbol: inv.symbol,
-          category: (inv.category || inv.assetType || 'Stocks') as any
-        }));
+        const eligibleHoldings = eligibleHoldingsSignature
+          ? eligibleHoldingsSignature.split('|').map(entry => {
+              const sepIdx = entry.indexOf('::');
+              const symbol = sepIdx >= 0 ? entry.slice(0, sepIdx) : '';
+              const category = sepIdx >= 0 ? entry.slice(sepIdx + 2) : 'Stocks';
+              return {
+                symbol: symbol || undefined,
+                category: category as any,
+              };
+            })
+          : [];
         const startDate = earliestStartDate;
         const endDate = new Date().toISOString().split('T')[0];
 
@@ -254,7 +278,7 @@ export const Reports: React.FC = () => {
     return () => {
       isSubscribed = false;
     };
-  }, [filteredInvs, earliestStartDate]);
+  }, [eligibleHoldingsSignature, earliestStartDate]);
 
   // Generate continuous daily portfolio valuation snapshots
   const snapshots: PortfolioSnapshot[] = useMemo(() => {
@@ -434,8 +458,9 @@ export const Reports: React.FC = () => {
             ].map(opt => (
               <button
                 key={opt.value}
+                type="button"
                 onClick={() => setDateFilter(opt.value as DateFilterType)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${dateFilter === opt.value
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer min-h-[38px] ${dateFilter === opt.value
                   ? 'bg-indigo-500/10 text-indigo-650 dark:text-indigo-400 border border-indigo-500/15'
                   : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                   }`}
@@ -468,30 +493,30 @@ export const Reports: React.FC = () => {
       )}
 
       {/* Overall Performance Widgets */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0 max-w-full">
+      <div className="grid grid-cols-2 gap-3 sm:gap-6 w-full min-w-0 max-w-full">
         {/* Total Capital Invested */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full truncate">
-          <div>
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-3.5 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full">
+          <div className="min-w-0">
             <span className="block text-[10px] uppercase font-bold tracking-wider text-slate-400">TOTAL CAPITAL INVESTED</span>
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 block">
+            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 block tabular-nums truncate">
               {formatCurrency(totalInvested)}
             </span>
           </div>
-          <p className="text-xs text-slate-400 dark:text-slate-550 mt-4 m-0 font-semibold">
+          <p className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-550 mt-3 sm:mt-4 m-0 font-semibold">
             Total principal amount allocated across active investments.
           </p>
         </div>
         {/* Current Valuation */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full truncate">
-          <div>
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-3.5 sm:p-6 shadow-sm flex flex-col justify-between min-w-0 w-full">
+          <div className="min-w-0">
             <span className="block text-[10px] uppercase font-bold tracking-wider text-slate-400">CURRENT VALUATION</span>
 
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 block">
+            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 block tabular-nums truncate">
               {formatCurrency(portfolioValSummary.totalMarketValue)}
             </span>
           </div>
 
-          <p className="text-xs text-slate-400 dark:text-slate-550 mt-4 m-0 font-semibold">
+          <p className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-550 mt-3 sm:mt-4 m-0 font-semibold">
             Current market value of all active holdings.
           </p>
         </div>
@@ -553,7 +578,7 @@ export const Reports: React.FC = () => {
                       className="h-3 w-3 rounded-full flex-shrink-0"
                       style={{ backgroundColor: ASSET_COLORS[entry.name] || DEFAULT_COLOR }}
                     />
-                    <span className="whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">{entry.name}</span>
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-300">{entry.name}</span>
                   </div>
                   <span className="text-slate-900 dark:text-white font-bold text-sm flex-shrink-0 min-w-[55px] text-right">
                     {entry.percentage.toFixed(1)}%
@@ -576,10 +601,10 @@ export const Reports: React.FC = () => {
               <div className="h-full flex items-center justify-center text-xs text-slate-400 dark:text-slate-500">No monthly savings entries logged.</div>
             ) : (
               <ResponsiveContainer width="100%" height="100%" debounce={50}>
-                <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e2230" opacity={0.1} />
                   <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, 'auto']} />
+                  <YAxis width={46} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, 'auto']} />
                   <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(99, 102, 241, 0.04)' }} />
                   <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                 </BarChart>
@@ -592,7 +617,7 @@ export const Reports: React.FC = () => {
 
       {/* Portfolio Growth Curve Full Width */}
       <div className="w-full">
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between">
           <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-855">
             <div>
               <div className="flex items-center gap-2">
@@ -670,10 +695,10 @@ export const Reports: React.FC = () => {
                 <p className="font-semibold m-0">Historical market-value data unavailable for this date range.</p>
                 <p className="text-[11px] text-slate-500 m-0">Showing capital investment baseline curve below.</p>
                 <ResponsiveContainer width="100%" height="80%" debounce={50}>
-                  <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                  <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -4, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e2230" opacity={0.1} />
                     <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={35} tick={{ fill: '#64748b', fontSize: 10 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, yAxisMaxDomain]} />
+                    <YAxis width={46} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, yAxisMaxDomain]} />
                     <Tooltip content={<CustomLineTooltip />} />
                     <Line type="monotone" dataKey="Net Invested" stroke="#10b981" strokeWidth={2.5} dot={false} isAnimationActive={false} />
                   </LineChart>
@@ -681,10 +706,10 @@ export const Reports: React.FC = () => {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%" debounce={50}>
-                <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e2230" opacity={0.1} />
                   <XAxis dataKey="date" axisLine={false} tickLine={false} minTickGap={35} tick={{ fill: '#64748b', fontSize: 10 }} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, yAxisMaxDomain]} />
+                  <YAxis width={46} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={formatYAxis} domain={[0, yAxisMaxDomain]} />
                   <Tooltip content={<CustomLineTooltip />} />
                   <Line type="monotone" dataKey="Net Invested" stroke="#10b981" strokeWidth={2.5} dot={false} isAnimationActive={false} />
                   <Line type="monotone" dataKey="Portfolio Market Value" stroke="#6366f1" strokeWidth={2.5} dot={false} isAnimationActive={false} />
@@ -804,15 +829,17 @@ export const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Transaction Activity Summary Table */}
+      {/* Transaction Activity Summary Table & Mobile Cards */}
       <div className="bg-white dark:bg-[#0d0f17] border border-slate-250 dark:border-slate-850 rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-100 dark:border-slate-855">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-855">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white m-0">Transaction Activity Log</h3>
           <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5 m-0 font-semibold">
             Chronological breakdown of asset purchases, sales, and transaction charges.
           </p>
         </div>
-        <div className="overflow-x-auto w-full text-xs font-semibold">
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto w-full text-xs font-semibold">
           <table className="w-full border-collapse text-left">
             <thead className="bg-slate-50 dark:bg-slate-900/50 text-[9px] uppercase font-bold text-slate-405 dark:text-slate-500 border-b border-slate-150 dark:border-slate-850">
               <tr>
@@ -827,78 +854,159 @@ export const Reports: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-150 dark:divide-slate-850">
-              {transactions.length === 0 ? (
+              {sortedTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-6 py-6 text-center text-slate-450 dark:text-slate-500">
                     No transactions matching date filters found.
                   </td>
                 </tr>
               ) : (
-                transactions
-                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime() || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-                  .map((tx, idx) => {
-                    const parent = holdings.find(h => h.id === tx.investmentId);
-                    const title = parent ? parent.assetName : 'Holding Account';
-                    const category = parent ? (parent.category || parent.assetType) : 'N/A';
+                sortedTransactions.map((tx, idx) => {
+                  const parent = holdings.find(h => h.id === tx.investmentId);
+                  const title = parent ? parent.assetName : 'Holding Account';
+                  const category = parent ? (parent.category || parent.assetType) : 'N/A';
 
-                    return (
-                      <tr key={tx.id || idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10">
-                        <td className="px-6 py-3 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">{tx.date}</td>
-                        <td className="px-4 py-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            <AssetLogo
-                              name={title}
-                              symbol={parent?.symbol}
-                              assetType={category}
-                              logoUrl={parent?.logoUrl || parent?.logo_url}
-                              isin={parent?.isin}
-                              exchange={parent?.exchange}
-                              size="md"
-                            />
-                            <span>{title}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">{category}</td>
-                        <td className="px-4 py-3 text-center whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${tx.type === 'BUY'
-                            ? 'bg-emerald-500/10 text-emerald-500'
-                            : tx.type === 'SPLIT'
-                              ? 'bg-indigo-500/10 text-indigo-500 dark:text-indigo-400'
-                              : 'bg-rose-500/10 text-rose-500'
-                            }`}>
-                            {tx.type === 'SPLIT' ? `SPLIT (${tx.ratio || '1:1'})` : tx.type}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {tx.type === 'SPLIT'
-                            ? `${tx.oldQuantity} ➔ ${tx.newQuantity}`
-                            : parent && isCommodityCategory(parent.category || parent.assetType) ? `${tx.quantity} g` : tx.quantity
-                          }
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {tx.type === 'SPLIT'
-                            ? `${formatCurrency(tx.oldPrice ?? 0)} ➔ ${formatCurrency(tx.newPrice ?? 0)}`
-                            : parent && isCommodityCategory(parent.category || parent.assetType) ? `${formatCurrency(tx.price)}/g` : formatCurrency(tx.price)
-                          }
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {tx.type === 'SPLIT' ? '—' : formatCurrency(tx.charges || 0)}
-                        </td>
-                        <td className="px-6 py-3 text-right font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
-                          {tx.type === 'SPLIT'
-                            ? '—'
-                            : formatCurrency(parent
-                              ? getEffectiveTransactionCost(tx, parent)
-                              : (tx.amount ?? (tx.quantity * tx.price))
-                            )
-                          }
-                        </td>
-                      </tr>
-                    );
-                  })
+                  return (
+                    <tr key={tx.id || idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10">
+                      <td className="px-6 py-3 font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">{tx.date}</td>
+                      <td className="px-4 py-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        <div className="flex items-center gap-2.5">
+                          <AssetLogo
+                            name={title}
+                            symbol={parent?.symbol}
+                            assetType={category}
+                            logoUrl={parent?.logoUrl || parent?.logo_url}
+                            isin={parent?.isin}
+                            exchange={parent?.exchange}
+                            size="md"
+                          />
+                          <span>{title}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">{category}</td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${tx.type === 'BUY'
+                          ? 'bg-emerald-500/10 text-emerald-500'
+                          : tx.type === 'SPLIT'
+                            ? 'bg-indigo-500/10 text-indigo-500 dark:text-indigo-400'
+                            : 'bg-rose-500/10 text-rose-500'
+                          }`}>
+                          {tx.type === 'SPLIT' ? `SPLIT (${tx.ratio || '1:1'})` : tx.type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                        {tx.type === 'SPLIT'
+                          ? `${tx.oldQuantity} ➔ ${tx.newQuantity}`
+                          : parent && isCommodityCategory(parent.category || parent.assetType) ? `${tx.quantity} g` : tx.quantity
+                        }
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                        {tx.type === 'SPLIT'
+                          ? `${formatCurrency(tx.oldPrice ?? 0)} ➔ ${formatCurrency(tx.newPrice ?? 0)}`
+                          : parent && isCommodityCategory(parent.category || parent.assetType) ? `${formatCurrency(tx.price)}/g` : formatCurrency(tx.price)
+                        }
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                        {tx.type === 'SPLIT' ? '—' : formatCurrency(tx.charges || 0)}
+                      </td>
+                      <td className="px-6 py-3 text-right font-extrabold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
+                        {tx.type === 'SPLIT'
+                          ? '—'
+                          : formatCurrency(parent
+                            ? getEffectiveTransactionCost(tx, parent)
+                            : (tx.amount ?? (tx.quantity * tx.price))
+                          )
+                        }
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Transaction Cards */}
+        <div className="md:hidden divide-y divide-slate-150 dark:divide-slate-850">
+          {sortedTransactions.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs font-semibold text-slate-450 dark:text-slate-500">
+              No transactions matching date filters found.
+            </div>
+          ) : (
+            sortedTransactions.map((tx, idx) => {
+              const parent = holdings.find(h => h.id === tx.investmentId);
+              const title = parent ? parent.assetName : 'Holding Account';
+              const category = parent ? (parent.category || parent.assetType) : 'N/A';
+
+              return (
+                <div key={tx.id || idx} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AssetLogo
+                        name={title}
+                        symbol={parent?.symbol}
+                        assetType={category}
+                        logoUrl={parent?.logoUrl || parent?.logo_url}
+                        isin={parent?.isin}
+                        exchange={parent?.exchange}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white m-0 truncate">{title}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 m-0 truncate">
+                          {category} · {tx.date}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${tx.type === 'BUY'
+                      ? 'bg-emerald-500/10 text-emerald-500'
+                      : tx.type === 'SPLIT'
+                        ? 'bg-indigo-500/10 text-indigo-500 dark:text-indigo-400'
+                        : 'bg-rose-500/10 text-rose-500'
+                      }`}>
+                      {tx.type === 'SPLIT' ? `SPLIT (${tx.ratio || '1:1'})` : tx.type}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-850/80">
+                    <div>
+                      <span className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">Quantity</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                        {tx.type === 'SPLIT'
+                          ? `${tx.oldQuantity} ➔ ${tx.newQuantity}`
+                          : parent && isCommodityCategory(parent.category || parent.assetType) ? `${tx.quantity} g` : tx.quantity}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">Amount</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white tabular-nums">
+                        {tx.type === 'SPLIT'
+                          ? '—'
+                          : formatCurrency(parent
+                            ? getEffectiveTransactionCost(tx, parent)
+                            : (tx.amount ?? (tx.quantity * tx.price))
+                          )}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">Price / Unit</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                        {tx.type === 'SPLIT'
+                          ? `${formatCurrency(tx.oldPrice ?? 0)} ➔ ${formatCurrency(tx.newPrice ?? 0)}`
+                          : parent && isCommodityCategory(parent.category || parent.assetType) ? `${formatCurrency(tx.price)}/g` : formatCurrency(tx.price)}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">Charges</span>
+                      <span className="font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
+                        {tx.type === 'SPLIT' ? '—' : formatCurrency(tx.charges || 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 

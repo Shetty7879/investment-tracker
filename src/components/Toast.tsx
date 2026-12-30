@@ -22,15 +22,22 @@ export const Toast: React.FC = () => {
   const type = toast.type || 'info';
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-toast-enter">
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-[10050] animate-toast-enter pointer-events-none"
+    >
       <div
-        className={`flex items-center gap-3.5 rounded-2xl border px-4 py-3.5 shadow-2xl backdrop-blur-md transition-all duration-300 font-semibold ${bgClasses[type]}`}
+        className={`pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-md transition-all duration-300 font-semibold ${bgClasses[type]}`}
       >
-        <span className="flex-shrink-0">{icons[type]}</span>
-        <p className="text-sm pr-1.5 whitespace-nowrap">{toast.message}</p>
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="flex-shrink-0">{icons[type]}</span>
+          <p className="text-xs sm:text-sm m-0 break-words">{toast.message}</p>
+        </div>
         <button
+          type="button"
           onClick={hideToast}
-          className="rounded-xl p-1 text-slate-400 dark:text-slate-500 hover:bg-slate-500/10 transition-colors cursor-pointer"
+          className="rounded-xl p-2 min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0 text-slate-400 dark:text-slate-500 hover:bg-slate-500/10 transition-colors cursor-pointer"
           aria-label="Close notification"
         >
           <X className="h-4 w-4" />

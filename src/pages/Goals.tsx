@@ -1,9 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useMemo } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { usePortfolio } from '../hooks/usePortfolio';
 import type { Goal } from '../types';
-import { GoalModal } from '../components/GoalModal';
 import { calculateGoalMetrics } from '../services/portfolioCalculationService';
+
+const GoalModal = lazy(() =>
+  import('../components/GoalModal').then((m) => ({ default: m.GoalModal }))
+);
 import {
   Target,
   Plus,
@@ -183,10 +186,11 @@ export const Goals: React.FC = () => {
         </div>
 
         {/* Global Action Button */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
           <button
+            type="button"
             onClick={handleAddNew}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm transition-all cursor-pointer shadow-sm hover:shadow active:scale-95"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm transition-all cursor-pointer shadow-sm hover:shadow active:scale-95 min-h-[44px]"
           >
             <Plus className="h-4 w-4" />
             <span>Create Goal</span>
@@ -196,42 +200,42 @@ export const Goals: React.FC = () => {
 
       {/* Goal Summary KPI Section */}
       {typeFilteredGoals.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-5 shadow-sm space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Goal Targets</span>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white">{formatCurrency(totalTarget)}</div>
-            <p className="text-xs text-slate-400 font-semibold m-0">{typeFilteredGoals.length} tracked milestone{typeFilteredGoals.length !== 1 ? 's' : ''}</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 min-w-0">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">Total Goal Targets</span>
+            <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums truncate">{formatCurrency(totalTarget)}</div>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0">{typeFilteredGoals.length} tracked milestone{typeFilteredGoals.length !== 1 ? 's' : ''}</p>
           </div>
 
-          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-5 shadow-sm space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Current Accumulated</span>
-            <div className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">{formatCurrency(totalProgress)}</div>
-            <p className="text-xs text-slate-400 font-semibold m-0">Saved & linked portfolio value</p>
+          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 min-w-0">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">Current Accumulated</span>
+            <div className="text-lg sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums truncate">{formatCurrency(totalProgress)}</div>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0 truncate">Saved &amp; linked value</p>
           </div>
 
-          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-5 shadow-sm space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Overall Completion</span>
-            <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <TrendingUp className="h-5 w-5 text-emerald-500" />
+          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 min-w-0">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">Overall Completion</span>
+            <div className="text-lg sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 tabular-nums">
+              <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-500 shrink-0" />
               <span>{overallPercent}%</span>
             </div>
-            <p className="text-xs text-slate-400 font-semibold m-0">Weighted goal completion</p>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0 truncate">Weighted completion</p>
           </div>
 
-          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-5 shadow-sm space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Milestones Achieved</span>
-            <div className="text-2xl font-extrabold text-amber-500 flex items-center gap-1.5">
-              <Award className="h-5 w-5 text-amber-500" />
+          <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-4 sm:p-5 shadow-sm space-y-1 min-w-0">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">Milestones Achieved</span>
+            <div className="text-lg sm:text-2xl font-extrabold text-amber-500 flex items-center gap-1.5 tabular-nums">
+              <Award className="h-4 w-4 sm:h-5 sm:w-5 text-amber-500 shrink-0" />
               <span>{completedCount} / {typeFilteredGoals.length}</span>
             </div>
-            <p className="text-xs text-slate-400 font-semibold m-0">Completed goals</p>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-semibold m-0 truncate">Completed goals</p>
           </div>
         </div>
       )}
 
       {/* Goal list grid */}
       {typeFilteredGoals.length === 0 ? (
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-12 text-center shadow-sm flex flex-col items-center justify-center min-h-[350px]">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl p-6 sm:p-12 text-center shadow-sm flex flex-col items-center justify-center min-h-[300px] sm:min-h-[350px]">
           <div className="h-16 w-16 rounded-full bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-550 mb-4">
             <Target className="h-8 w-8 text-indigo-500" />
           </div>
@@ -405,18 +409,22 @@ export const Goals: React.FC = () => {
 
                 {/* Card Actions */}
                 <div className="flex items-center justify-between gap-2 border-t border-slate-50 dark:border-slate-850 pt-4 flex-wrap">
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-2">
                     <button
+                      type="button"
                       onClick={() => handleEdit(goal)}
-                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] text-slate-600 dark:text-slate-400 hover:text-indigo-650 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 transition-all cursor-pointer"
+                      className="p-2.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] text-slate-600 dark:text-slate-400 hover:text-indigo-650 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 transition-all cursor-pointer"
                       title="Edit Goal"
+                      aria-label={`Edit ${goal.name}`}
                     >
                       <Edit2 className="h-3.5 w-3.5" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDelete(goal.id)}
-                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] text-slate-600 dark:text-slate-400 hover:text-red-655 dark:hover:text-red-400 hover:bg-red-50/50 dark:hover:bg-red-950/20 transition-all cursor-pointer"
+                      className="p-2.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] text-slate-600 dark:text-slate-400 hover:text-red-655 dark:hover:text-red-400 hover:bg-red-50/50 dark:hover:bg-red-950/20 transition-all cursor-pointer"
                       title="Delete Goal"
+                      aria-label={`Delete ${goal.name}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -427,16 +435,18 @@ export const Goals: React.FC = () => {
                     {goal.progressMode !== 'Automatic' ? (
                       <>
                         <button
+                          type="button"
                           onClick={() => handleWithdrawMoney(goal)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] text-slate-600 dark:text-slate-400 hover:bg-rose-500/5 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/20 text-[10px] font-bold cursor-pointer"
+                          className="flex items-center gap-1 px-3 py-2 sm:px-2.5 sm:py-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e111a] text-slate-600 dark:text-slate-400 hover:bg-rose-500/5 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/20 text-[11px] sm:text-[10px] font-bold cursor-pointer"
                           title="Withdraw Money"
                         >
                           <MinusCircle className="h-3.5 w-3.5 text-rose-500" />
                           <span>Reduce</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleAddMoney(goal)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-650 hover:text-white hover:border-indigo-650 text-[10px] font-bold cursor-pointer"
+                          className="flex items-center gap-1 px-3 py-2 sm:px-2.5 sm:py-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-650 hover:text-white hover:border-indigo-650 text-[11px] sm:text-[10px] font-bold cursor-pointer"
                           title="Add Money"
                         >
                           <PlusCircle className="h-3.5 w-3.5" />
@@ -458,14 +468,18 @@ export const Goals: React.FC = () => {
       )}
 
       {/* Goal Modal */}
-      <GoalModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingGoal(null);
-        }}
-        goalToEdit={editingGoal}
-      />
+      {isModalOpen && (
+        <Suspense fallback={null}>
+          <GoalModal
+            isOpen={isModalOpen}
+            onClose={() => {
+              setIsModalOpen(false);
+              setEditingGoal(null);
+            }}
+            goalToEdit={editingGoal}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

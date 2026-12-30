@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../contexts/AppContext';
 import type { Goal } from '../types';
 import { X } from 'lucide-react';
@@ -77,6 +78,15 @@ export const GoalModal: React.FC<GoalModalProps> = ({
     }
   }, [isOpen, goalToEdit]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const validate = (): boolean => {
@@ -137,24 +147,31 @@ export const GoalModal: React.FC<GoalModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-lg max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 dark:bg-black/60 backdrop-blur-sm animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={goalToEdit ? 'Edit Milestone Goal' : 'Create Financial Goal'}
+    >
+      <div className="relative w-full sm:max-w-lg h-[100dvh] sm:h-auto sm:max-h-[90dvh] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-850 shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-150 dark:border-slate-850 shrink-0">
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">
             {goalToEdit ? 'Edit Milestone Goal' : 'Create Financial Goal'}
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 rounded-lg text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1">
           <div>
             <label className="block text-xs font-semibold text-slate-550 dark:text-slate-400 mb-1.5">Goal Name</label>
             <input
@@ -162,7 +179,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Retirement Fund or Electric Vehicle"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
             />
             {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
           </div>
@@ -172,11 +189,12 @@ export const GoalModal: React.FC<GoalModalProps> = ({
               <label className="block text-xs font-semibold text-slate-550 dark:text-slate-400 mb-1.5">Target Amount (₹)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="any"
                 value={targetAmount}
                 onChange={(e) => setTargetAmount(e.target.value)}
                 placeholder="e.g. 50000"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
               />
               {errors.targetAmount && <p className="text-red-500 text-xs mt-1">{errors.targetAmount}</p>}
             </div>
@@ -186,12 +204,13 @@ export const GoalModal: React.FC<GoalModalProps> = ({
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="any"
                 value={progressMode === 'Automatic' ? '' : currentAmount}
                 disabled={progressMode === 'Automatic'}
                 onChange={(e) => setCurrentAmount(e.target.value)}
                 placeholder={progressMode === 'Automatic' ? 'Synced from asset' : '0.00'}
-                className={`w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white ${
+                className={`w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white ${
                   progressMode === 'Automatic' ? 'opacity-40 cursor-not-allowed bg-slate-50 dark:bg-slate-900/40' : ''
                 }`}
               />
@@ -217,7 +236,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent dark:bg-[#0d0f17] py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
               >
                 {categoriesList.map(cat => (
                   <option key={cat} value={cat} className="dark:bg-slate-900">
@@ -235,13 +254,13 @@ export const GoalModal: React.FC<GoalModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Set aside for down payment"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-955 dark:text-white"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-955 dark:text-white"
             />
           </div>
 
           {/* Explicit Linked Asset section */}
           <div className="space-y-3 border-t border-slate-100 dark:border-slate-850 pt-4 shrink-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-h-[36px]">
               <input
                 id="link-asset-checkbox"
                 type="checkbox"
@@ -267,7 +286,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                   <select
                     value={linkedAssetId}
                     onChange={(e) => setLinkedAssetId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent dark:bg-[#0d0f17] py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
                   >
                     <option value="" className="dark:bg-slate-900">-- Choose Asset --</option>
                     {availableInvestments.map(inv => (
@@ -283,7 +302,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                   <select
                     value={progressMode}
                     onChange={(e) => setProgressMode(e.target.value as 'Manual' | 'Automatic')}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent dark:bg-[#0d0f17] py-2.5 px-3 text-sm outline-none focus:border-indigo-500 text-slate-950 dark:text-white"
                   >
                     <option value="Manual" className="dark:bg-slate-900">Manual Progress (Enter Saved Amount)</option>
                     <option value="Automatic" className="dark:bg-slate-900">Automatic Progress (Sync with Asset)</option>
@@ -294,23 +313,24 @@ export const GoalModal: React.FC<GoalModalProps> = ({
           </div>
 
           {/* Form Actions */}
-          <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-150 dark:border-slate-850 shrink-0">
+          <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-150 dark:border-slate-850 shrink-0 pb-[env(safe-area-inset-bottom)]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-semibold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-semibold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-650/10 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-650/10 transition-colors cursor-pointer"
             >
               {goalToEdit ? 'Save Goal' : 'Create Goal'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

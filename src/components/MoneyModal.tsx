@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../contexts/AppContext';
 import type { MoneyRecord, MoneyRecordType } from '../types';
 import { X, Search, UserCheck, UserPlus } from 'lucide-react';
@@ -6,6 +7,7 @@ import { DatePickerField, formatYMDDate, normalizeYMDString, parseYMDDate } from
 import {
   normalizePersonKey,
   resolveCanonicalPersonName,
+  roundRupees,
   searchPeopleSummaries,
 } from '../services/moneyTrackerService';
 
@@ -97,6 +99,15 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, [showSuggestions]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const amountNum = parseFloat(amount);
@@ -143,8 +154,8 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
     const payload = {
       type,
       personName: canonicalName,
-      amount: amountNum,
-      amountPaid: recordToEdit ? recordToEdit.amountPaid : 0,
+      amount: roundRupees(amountNum),
+      amountPaid: recordToEdit ? roundRupees(recordToEdit.amountPaid) : 0,
       date,
       dueDate: dueDate || undefined,
       note: note.trim() || undefined,
@@ -169,13 +180,18 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in">
-      <div className="relative w-full max-w-lg max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={recordToEdit ? 'Edit Money Transaction' : 'Record Money Transaction'}
+    >
+      <div className="relative w-full sm:max-w-lg h-[100dvh] sm:h-auto sm:max-h-[90dvh] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-855">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-150 dark:border-slate-855 shrink-0">
+          <h3 className="text-base font-bold text-slate-900 dark:text-white truncate pr-2">
             {recordToEdit
               ? '✏️ Edit Transaction'
               : matchedExistingPerson
@@ -185,14 +201,15 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 text-xs">
           {errors.submit && (
             <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-500 text-[11px] font-semibold">
               {errors.submit}
@@ -208,7 +225,7 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
               <button
                 type="button"
                 onClick={() => !recordToEdit && setType('receive')}
-                className={`py-2.5 px-4 rounded-xl border text-center font-bold transition-all flex items-center justify-center gap-1.5 ${
+                className={`min-h-[44px] py-2.5 px-3 sm:px-4 rounded-xl border text-center font-bold transition-all flex items-center justify-center gap-1.5 ${
                   type === 'receive'
                     ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 shadow-sm'
                     : 'border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:bg-indigo-50/40 dark:hover:bg-slate-850 hover:text-indigo-650 dark:hover:text-indigo-400'
@@ -219,7 +236,7 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
               <button
                 type="button"
                 onClick={() => !recordToEdit && setType('give')}
-                className={`py-2.5 px-4 rounded-xl border text-center font-bold transition-all flex items-center justify-center gap-1.5 ${
+                className={`min-h-[44px] py-2.5 px-3 sm:px-4 rounded-xl border text-center font-bold transition-all flex items-center justify-center gap-1.5 ${
                   type === 'give'
                     ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 shadow-sm'
                     : 'border-slate-200 dark:border-slate-800 bg-transparent text-slate-600 dark:text-slate-400 hover:bg-indigo-50/40 dark:hover:bg-slate-850 hover:text-indigo-650 dark:hover:text-indigo-400'
@@ -370,11 +387,12 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="any"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className={`w-full rounded-xl border ${
+                className={`w-full min-h-[44px] rounded-xl border ${
                   errors.amount ? 'border-red-500 focus:ring-red-500/10' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/10'
                 } bg-transparent py-2.5 px-3.5 outline-none text-slate-955 dark:text-white transition-all`}
               />
@@ -391,7 +409,7 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. Emergency split"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-955 dark:text-white transition-all"
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-955 dark:text-white transition-all"
               />
             </div>
           </div>
@@ -420,25 +438,26 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-150 dark:border-slate-855">
+          <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-150 dark:border-slate-855 pb-[env(safe-area-inset-bottom)]">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? 'Saving...' : recordToEdit ? 'Save Changes' : matchedExistingPerson ? 'Add Amount' : 'Save Record'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

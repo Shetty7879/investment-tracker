@@ -29,9 +29,9 @@ export interface AppContextType {
   updateGoal: (goal: Goal) => void;
   deleteGoal: (id: string) => void;
   transactions: Transaction[];
-  addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
-  deleteTransaction: (id: string) => void;
-  updateTransaction: (tx: Transaction) => void;
+  addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => Promise<boolean>;
+  deleteTransaction: (id: string) => Promise<boolean>;
+  updateTransaction: (tx: Transaction) => Promise<boolean>;
   moneyRecords: MoneyRecord[];
   addMoneyRecord: (record: Omit<MoneyRecord, 'id' | 'createdAt' | 'updatedAt'>) => void;
   updateMoneyRecord: (record: MoneyRecord) => void;

@@ -81,7 +81,7 @@ const PLACEHOLDERS: Record<string, string> = {
 };
 
 const inputClass = (error?: string) =>
-  `w-full rounded-xl border ${
+  `w-full min-h-[44px] rounded-xl border ${
     error
       ? 'border-red-500 focus:ring-red-500/10'
       : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/10'
@@ -546,6 +546,15 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
     }
   }, [isOpen, investmentToEdit]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   // ── Computed values ────────────────────────────────────────────────
@@ -884,11 +893,16 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-hidden font-semibold animate-fade-in">
-      <div className="relative w-full max-w-xl max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-hidden font-semibold animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={investmentToEdit ? 'Edit Investment Details' : 'Record New Investment'}
+    >
+      <div className="relative w-full sm:max-w-xl h-[100dvh] sm:h-auto sm:max-h-[90dvh] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-800 rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-800">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-150 dark:border-slate-800 shrink-0">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               {investmentToEdit ? 'Edit Investment Details' : 'Record New Investment'}
@@ -900,15 +914,17 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Form */}
-        <form ref={formRef} onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-sm">
+        <form ref={formRef} onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 text-sm">
           {errors.submit && (
             <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-500 text-xs font-semibold">
               {errors.submit}
@@ -1045,7 +1061,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
               <select
                 value={type}
                 onChange={(e) => handleTypeChange(e.target.value)}
-                className="block w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-900 dark:text-white transition-all dark:bg-[#0d0f17]"
+                className="block w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-900 dark:text-white transition-all dark:bg-[#0d0f17]"
               >
                 {VALID_TYPES.map(t => (
                   <option key={t} value={t}>{t}</option>
@@ -1060,7 +1076,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
               <select
                 value={broker}
                 onChange={(e) => handleBrokerChange(e.target.value as BrokerType)}
-                className="block w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-900 dark:text-white transition-all dark:bg-[#0d0f17]"
+                className="block w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-900 dark:text-white transition-all dark:bg-[#0d0f17]"
               >
                 {VALID_BROKERS.map(b => (
                   <option key={b} value={b}>{b}</option>
@@ -1118,6 +1134,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="any"
                     value={priceLow}
                     onChange={(e) => setPriceLow(e.target.value)}
@@ -1133,6 +1150,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="any"
                     value={priceHigh}
                     onChange={(e) => setPriceHigh(e.target.value)}
@@ -1170,6 +1188,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     step="1"
                     min="1"
                     value={sharesPerLot}
@@ -1204,7 +1223,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       key={status}
                       type="button"
                       onClick={() => setAllotmentStatus(status)}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-all cursor-pointer ${
                         allotmentStatus === status
                           ? statusColor[status] + ' ring-2 ring-offset-1 ring-offset-transparent ring-current shadow-sm'
                           : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60'
@@ -1243,6 +1262,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                     </label>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="any"
                       min="0"
                       value={finalAllotmentPrice}
@@ -1307,6 +1327,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={mfInvestmentAmount}
                         onChange={(e) => handleMfAmountChange(e.target.value)}
@@ -1321,6 +1342,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={mfNav}
                         onChange={(e) => handleMfNavChange(e.target.value)}
@@ -1335,6 +1357,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={mfUnits}
                         onChange={(e) => handleMfUnitsChange(e.target.value)}
@@ -1383,6 +1406,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       <div className="flex gap-2">
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="any"
                           min="0"
                           value={quantity}
@@ -1410,7 +1434,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                               setManuallyEnteredInvestedAmount((grams * p).toFixed(2));
                             }
                           }}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17] font-semibold cursor-pointer"
+                          className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17] font-semibold cursor-pointer"
                         >
                           <option value="g" className="dark:bg-[#0d0f17]">g</option>
                           <option value="mg" className="dark:bg-[#0d0f17]">mg</option>
@@ -1430,6 +1454,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         min="0"
                         value={buyPrice}
@@ -1462,6 +1487,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         min="0"
                         value={manuallyEnteredInvestedAmount}
@@ -1478,6 +1504,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         min="0"
                         value={commodityCharges}
@@ -1551,6 +1578,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={fdPrincipalAmount}
                         onChange={(e) => setFdPrincipalAmount(e.target.value)}
@@ -1566,6 +1594,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={fdInterestRate}
                         onChange={(e) => setFdInterestRate(e.target.value)}
@@ -1585,6 +1614,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       <div>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min="0"
                           value={fdTenureYears}
                           onChange={(e) => setFdTenureYears(e.target.value)}
@@ -1596,6 +1626,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       <div>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min="0"
                           value={fdTenureMonths}
                           onChange={(e) => setFdTenureMonths(e.target.value)}
@@ -1607,6 +1638,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       <div>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min="0"
                           value={fdTenureDays}
                           onChange={(e) => setFdTenureDays(e.target.value)}
@@ -1627,6 +1659,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={fdMaturityAmount}
                         onChange={(e) => setFdMaturityAmount(e.target.value)}
@@ -1653,7 +1686,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                     <select
                       value={fdCompoundingFrequency}
                       onChange={(e) => setFdCompoundingFrequency(e.target.value as any)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17] font-semibold"
+                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 text-sm outline-none focus:border-indigo-500 text-slate-900 dark:text-white dark:bg-[#0d0f17] font-semibold"
                     >
                       <option value="Monthly" className="dark:bg-[#0d0f17]">Monthly</option>
                       <option value="Quarterly" className="dark:bg-[#0d0f17]">Quarterly</option>
@@ -1691,6 +1724,7 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         value={buyPrice}
                         onChange={(e) => setBuyPrice(e.target.value)}
@@ -1773,19 +1807,19 @@ export const InvestmentModal: React.FC<InvestmentModalProps> = ({
           )}
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-150 dark:border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-150 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-sm hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? 'Saving...' : investmentToEdit ? 'Save Changes' : isIPO ? 'Submit IPO Application' : 'Record Investment'}
             </button>
