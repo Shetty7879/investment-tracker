@@ -181,7 +181,7 @@ export const ApplicationBreakdownSection: React.FC<ApplicationBreakdownSectionPr
               return (
                 <div
                   key={app.name}
-                  className="rounded-xl bg-slate-50/75 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800/85 p-4 flex flex-col justify-between gap-3 transition-colors hover:border-slate-300 dark:hover:border-slate-700 min-w-0"
+                  className="rounded-xl bg-slate-50/75 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800/85 p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm min-w-0"
                 >
                   <div className="flex items-center justify-between gap-2.5 min-w-0">
                     <div className="flex items-center gap-3 min-w-0">

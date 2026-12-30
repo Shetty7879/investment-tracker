@@ -48,7 +48,7 @@ export const PortfolioCategoryTabs: React.FC<PortfolioCategoryTabsProps> = ({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(tab)}
-            className={`group relative inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-t-xl rounded-b-lg text-xs font-display tracking-tight whitespace-nowrap shrink-0 min-h-[38px] border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+            className={`group relative inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-t-xl rounded-b-lg text-xs font-display tracking-tight whitespace-nowrap shrink-0 min-h-[38px] border transition-all duration-200 ease-out cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 ${
               isGoldTab
                 ? 'focus-visible:ring-amber-400/60'
                 : isSilverTab
