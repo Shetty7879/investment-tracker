@@ -315,7 +315,7 @@ export const AmountInvestedChart: React.FC<AmountInvestedChartProps> = ({
 
   return (
     <section
-      className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-4 sm:p-5 shadow-sm flex flex-col gap-3.5 min-w-0 overflow-x-clip"
+      className="w-full rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-4 sm:p-5 shadow-sm flex flex-col gap-3.5 min-w-0 overflow-x-clip transition-colors duration-200 hover:border-slate-300 dark:hover:border-slate-700/90"
       aria-labelledby="amount-invested-chart-heading"
     >
       {/* Compact Header: Title + Prominent Total + Segmented Control */}

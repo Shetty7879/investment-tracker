@@ -424,7 +424,7 @@ export const AMC_BRAND_MAP: { name: string; pattern: RegExp; domain: string }[] 
   { name: 'UTI Mutual Fund', pattern: /\buti\b/i, domain: 'utimf.com' },
   { name: 'Kotak Mahindra Mutual Fund', pattern: /\bkotak\b/i, domain: 'kotakmf.com' },
   { name: 'DSP Mutual Fund', pattern: /\bdsp\b/i, domain: 'dspim.com' },
-  { name: 'Bandhan Mutual Fund', pattern: /\bbandhan\b|\bidfc\b/i, domain: 'bandhanmutual.com' },
+  { name: 'Bandhan Mutual Fund', pattern: /\bbandh?an\b|\bidfc\b/i, domain: 'bandhanmutual.com' },
   { name: 'Quant Mutual Fund', pattern: /\bquant\b/i, domain: 'quantmutual.com' },
   { name: 'Motilal Oswal Mutual Fund', pattern: /motilal\s*oswal/i, domain: 'motilaloswalmf.com' },
   { name: 'Tata Mutual Fund', pattern: /\btata\b/i, domain: 'tatamutualfund.com' },
@@ -606,6 +606,27 @@ export const findSecurityMetadata = (
 const GOOGLE_FAVICON_UNSUPPORTED_DOMAINS = new Set([
   'bseindia.com',
   'www.bseindia.com',
+  'goldmutual.com',
+  'bandanlargemidcap.com',
+]);
+
+const DUCKDUCKGO_UNSUPPORTED_DOMAINS = new Set([
+  'jioblackrockamc.com',
+  'www.jioblackrockamc.com',
+]);
+
+const normalizeDomainHost = (domain: string): string =>
+  domain.trim().toLowerCase().replace(/^www\./, '');
+
+const VERIFIED_LOGO_DOMAINS = new Set<string>([
+  ...Object.values(ISIN_LOGO_MAP).map((v) => normalizeDomainHost(v.domain)),
+  ...Object.values(SYMBOL_DOMAIN_MAP).map((d) => normalizeDomainHost(d)),
+  ...KNOWN_SECURITIES_DICTIONARY.map((entry) => entry.security.domain)
+    .filter((d): d is string => Boolean(d))
+    .map((d) => normalizeDomainHost(d)),
+  ...AMC_BRAND_MAP.map((v) => normalizeDomainHost(v.domain)),
+  ...BANK_BRAND_MAP.map((v) => normalizeDomainHost(v.domain)),
+  ...PROVIDER_BRAND_MAP.map((v) => normalizeDomainHost(v.domain)),
 ]);
 
 const extractFaviconDomain = (url: string): string | null => {
@@ -626,6 +647,18 @@ const extractFaviconDomain = (url: string): string | null => {
     return null;
   }
   return null;
+};
+
+const isGoogleFaviconProxyUrl = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.hostname.includes('google.com') && parsed.pathname.includes('/s2/favicons')) ||
+      (parsed.hostname.includes('gstatic.com') && parsed.pathname.includes('/faviconV2'))
+    );
+  } catch {
+    return false;
+  }
 };
 
 export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResolutionResult => {
@@ -650,12 +683,20 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
   if (!rawIsin && meta.isin) rawIsin = meta.isin;
 
   const explicitFaviconDom = explicitRaw ? extractFaviconDomain(explicitRaw) : null;
+  const normalizedExplicitDom = explicitFaviconDom ? normalizeDomainHost(explicitFaviconDom) : null;
+  const isGoogleUnsupportedExplicit = Boolean(
+    explicitFaviconDom &&
+      isGoogleFaviconProxyUrl(explicitRaw) &&
+      (GOOGLE_FAVICON_UNSUPPORTED_DOMAINS.has(explicitFaviconDom) ||
+        GOOGLE_FAVICON_UNSUPPORTED_DOMAINS.has(normalizedExplicitDom || ''))
+  );
+  const isUnverifiedGuessedFavicon = Boolean(
+    normalizedExplicitDom && !VERIFIED_LOGO_DOMAINS.has(normalizedExplicitDom)
+  );
   const isStaleGuessedExplicitFavicon = Boolean(
     explicitFaviconDom &&
       meta.domain &&
-      explicitFaviconDom !== meta.domain.toLowerCase() &&
-      explicitFaviconDom !== `www.${meta.domain.toLowerCase()}` &&
-      `www.${explicitFaviconDom}` !== meta.domain.toLowerCase()
+      normalizedExplicitDom !== normalizeDomainHost(meta.domain)
   );
 
   const hasUsableExplicitUrl =
@@ -663,6 +704,8 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
     explicitRaw.length <= 1024 &&
     /^https?:\/\/.+/i.test(explicitRaw) &&
     !isLogoFailed(explicitRaw) &&
+    !isGoogleUnsupportedExplicit &&
+    !isUnverifiedGuessedFavicon &&
     !isStaleGuessedExplicitFavicon;
 
   const effectiveExchange = rawExchange || meta.exchange || '';
@@ -708,13 +751,16 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
 
   const pushVerifiedDomainCandidates = (dom: string) => {
     const cleanDom = dom.trim().toLowerCase();
+    const normDom = normalizeDomainHost(cleanDom);
     if (!cleanDom) return;
     pushUnique(logoDevByDomain(cleanDom));
-    if (!GOOGLE_FAVICON_UNSUPPORTED_DOMAINS.has(cleanDom)) {
+    if (!GOOGLE_FAVICON_UNSUPPORTED_DOMAINS.has(cleanDom) && !GOOGLE_FAVICON_UNSUPPORTED_DOMAINS.has(normDom)) {
       pushUnique(googleFaviconV2(cleanDom));
       pushUnique(googleFavicon(cleanDom));
     }
-    pushUnique(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(cleanDom)}.ico`);
+    if (!DUCKDUCKGO_UNSUPPORTED_DOMAINS.has(cleanDom) && !DUCKDUCKGO_UNSUPPORTED_DOMAINS.has(normDom)) {
+      pushUnique(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(cleanDom)}.ico`);
+    }
   };
 
   const isUSAsset =
@@ -777,6 +823,7 @@ export const resolveAssetLogoDetails = (params: ResolveLogoParams): LogoResoluti
       // BSE Ltd lists on NSE as BSE.NS on Parqet (bare BSE and BSE.BO return 404)
       if (rawSymbol === 'BSE') {
         pushUnique(parqetLogoBySymbol('BSE.NS'));
+        pushUnique('https://www.bseindia.com/favicon.ico');
       }
       if (SYMBOL_DOMAIN_MAP[rawSymbol]) {
         pushVerifiedDomainCandidates(SYMBOL_DOMAIN_MAP[rawSymbol]);

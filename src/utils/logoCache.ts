@@ -7,6 +7,9 @@ const KNOWN_BROKEN_URL_PATTERNS = [
   /nipponindiamf\.com/i,
   /nipponsilver\.com/i,
   /jioblackrockliquid\.com/i,
+  /goldmutual\.com/i,
+  /bandanlargemidcap\.com/i,
+  /(?:google\.com\/s2\/favicons|gstatic\.com\/faviconV2).*bseindia\.com/i,
   /assets\.parqet\.com\/logos\/isin\/INF/i,
 ];
 

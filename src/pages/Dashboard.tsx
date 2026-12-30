@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useState, useMemo } from 'react';
+import { motion, MotionConfig } from 'motion/react';
 import { useApp } from '../contexts/AppContext';
 import { usePortfolio } from '../hooks/usePortfolio';
+import { AnimatedCurrencyValue } from '../components/AnimatedCurrencyValue';
 import {
   Briefcase,
   Plus,
@@ -48,6 +50,8 @@ const InvestmentModal = lazy(() =>
   import('../components/InvestmentModal').then((m) => ({ default: m.InvestmentModal }))
 );
 
+const DASHBOARD_EASE = [0.22, 1, 0.36, 1] as const;
+
 export const Dashboard: React.FC = () => {
   const {
     theme,
@@ -58,6 +62,7 @@ export const Dashboard: React.FC = () => {
     marketPrices,
     dataTypeFilter,
     ownerFilter,
+    isCloudDataLoading,
   } = useApp();
 
   const { holdings } = usePortfolio();
@@ -189,136 +194,207 @@ export const Dashboard: React.FC = () => {
   }, [categoryActiveHoldings]);
 
   return (
-    <div className="space-y-6 animate-slide-in pb-10 font-sans">
-      {/* 1. Dashboard Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
-        <div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white m-0">
-            Dashboard
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 mb-0 font-medium">
-            Acquisition cost across your active holdings
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setIsAssetModalOpen(true)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer whitespace-nowrap active:scale-95 min-h-[44px]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Investment</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Single Financial Summary Card: TOTAL AMOUNT INVESTED */}
-      <section
-        className={`rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0e14] p-4 sm:p-7 shadow-sm transition-colors ${
-          selectedCategory === 'Digital Gold'
-            ? 'border border-amber-500/35'
-            : selectedCategory === 'Digital Silver'
-              ? 'border border-slate-400/40'
-              : 'border border-slate-200 dark:border-slate-800/90'
-        }`}
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+    <MotionConfig reducedMotion="user">
+      <div className="space-y-6 pb-10 font-sans">
+        {/* 1. Dashboard Header */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, ease: DASHBOARD_EASE }}
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4"
+        >
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 block">
-              Total Amount Invested
-            </span>
-            <div className="font-display tabular-nums text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white mt-2">
-              {formatCurrency(overviewSummary.totalInvested)}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-2 mb-0">
-              Acquisition cost of currently held investments
-              {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white m-0">
+              Dashboard
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 mb-0 font-medium">
+              Acquisition cost across your active holdings
             </p>
           </div>
 
-          <div className="flex items-center gap-3 self-start md:self-center">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#121621] border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <Briefcase
-                className={`w-3.5 h-3.5 ${
-                  selectedCategory === 'Digital Gold' ? 'text-amber-500' : 'text-emerald-500'
-                }`}
-              />
-              <span>
-                <strong className="text-slate-900 dark:text-white tabular-nums">
-                  {overviewSummary.activeCount}
-                </strong>{' '}
-                active holding{overviewSummary.activeCount !== 1 ? 's' : ''}
-                {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
-              </span>
-            </span>
-            <div
-              className={`hidden sm:flex p-3 rounded-2xl shrink-0 border ${
-                selectedCategory === 'Digital Gold'
-                  ? 'bg-amber-500/10 border-amber-500/25 text-amber-500'
-                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
-              }`}
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.16, ease: DASHBOARD_EASE }}
+              onClick={() => setIsAssetModalOpen(true)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-sm hover:shadow-md hover:shadow-emerald-500/20 transition-colors duration-200 cursor-pointer whitespace-nowrap min-h-[44px]"
             >
-              <Layers className="w-5 h-5" />
+              <Plus className="h-4 w-4" />
+              <span>Add Investment</span>
+            </motion.button>
+          </div>
+        </motion.div>
+
+        {/* 2. Single Financial Summary Card: TOTAL AMOUNT INVESTED */}
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.06, ease: DASHBOARD_EASE }}
+          className={`relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0e14] p-4 sm:p-7 shadow-sm transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md ${
+            selectedCategory === 'Digital Gold'
+              ? 'border border-amber-500/35 hover:border-amber-500/55 dark:hover:shadow-[0_14px_34px_-16px_rgba(245,158,11,0.18)]'
+              : selectedCategory === 'Digital Silver'
+                ? 'border border-slate-400/40 hover:border-slate-400/60 dark:hover:shadow-[0_14px_34px_-16px_rgba(148,163,184,0.18)]'
+                : 'border border-slate-200 dark:border-slate-800/90 hover:border-emerald-500/40 dark:hover:border-emerald-500/35 dark:hover:shadow-[0_14px_34px_-16px_rgba(16,185,129,0.2)]'
+          }`}
+        >
+          {/* Subtle ambient glow fading in cleanly on load */}
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 1.0, delay: 0.12, ease: DASHBOARD_EASE }}
+            className={`pointer-events-none absolute -top-20 -right-12 w-64 h-64 rounded-full blur-3xl transition-colors duration-300 ${
+              selectedCategory === 'Digital Gold'
+                ? 'bg-amber-500/[0.09] dark:bg-amber-500/[0.13]'
+                : selectedCategory === 'Digital Silver'
+                  ? 'bg-slate-400/[0.1] dark:bg-slate-400/[0.12]'
+                  : 'bg-emerald-500/[0.09] dark:bg-emerald-500/[0.14]'
+            }`}
+          />
+
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 block">
+                Total Amount Invested
+              </span>
+              <div className="font-display tabular-nums text-3xl sm:text-4xl font-bold tracking-tight leading-tight min-h-[2.25rem] sm:min-h-[2.5rem] text-slate-950 dark:text-white mt-2">
+                <AnimatedCurrencyValue
+                  value={overviewSummary.totalInvested}
+                  formatCurrency={formatCurrency}
+                  isReady={!isCloudDataLoading}
+                  durationMs={1200}
+                />
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-2 mb-0">
+                Acquisition cost of currently held investments
+                {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 self-start md:self-center">
+              <motion.span
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.42, delay: 0.24, ease: DASHBOARD_EASE }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#121621] border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors duration-200 hover:border-slate-300 dark:hover:border-slate-700"
+              >
+                <Briefcase
+                  className={`w-3.5 h-3.5 ${
+                    selectedCategory === 'Digital Gold' ? 'text-amber-500' : 'text-emerald-500'
+                  }`}
+                />
+                <span>
+                  <strong className="text-slate-900 dark:text-white tabular-nums">
+                    {overviewSummary.activeCount}
+                  </strong>{' '}
+                  active holding{overviewSummary.activeCount !== 1 ? 's' : ''}
+                  {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
+                </span>
+              </motion.span>
+              <motion.div
+                initial={{ opacity: 0, scale: 0.84 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.42, delay: 0.18, ease: DASHBOARD_EASE }}
+                className={`hidden sm:flex p-3 rounded-2xl shrink-0 border transition-transform duration-200 hover:scale-105 ${
+                  selectedCategory === 'Digital Gold'
+                    ? 'bg-amber-500/10 border-amber-500/25 text-amber-500'
+                    : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                }`}
+              >
+                <Layers className="w-5 h-5" />
+              </motion.div>
             </div>
           </div>
-        </div>
-      </section>
+        </motion.section>
 
-      {/* 5. Shared Portfolio Category Tabs */}
-      <div className="flex items-center justify-between gap-3 flex-wrap min-w-0">
-        <PortfolioCategoryTabs
-          value={selectedCategory}
-          onChange={setSelectedCategory}
-          counts={categoryCounts}
-          className="w-full sm:w-auto"
-        />
-
-        <button
-          type="button"
-          onClick={() => navigateTo('portfolio')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer min-h-[36px]"
+        {/* 5. Shared Portfolio Category Tabs */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.14, ease: DASHBOARD_EASE }}
+          className="flex items-center justify-between gap-3 flex-wrap min-w-0"
         >
-          <span>Open My Portfolio</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
+          <PortfolioCategoryTabs
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            counts={categoryCounts}
+            className="w-full sm:w-auto"
+          />
 
-      {/* Dedicated Digital Gold / Digital Silver Overview when Tab Selected */}
-      {selectedCategory === 'Digital Gold' && (
-        <DigitalGoldSection
-          metalType="Digital Gold"
-          summary={digitalGoldSummary}
-          holdings={categoryActiveHoldings}
-          formatCurrency={formatCurrency}
-        />
-      )}
-      {selectedCategory === 'Digital Silver' && (
-        <DigitalGoldSection
-          metalType="Digital Silver"
-          summary={digitalSilverSummary}
-          holdings={categoryActiveHoldings}
-          formatCurrency={formatCurrency}
-        />
-      )}
+          <button
+            type="button"
+            onClick={() => navigateTo('portfolio')}
+            className="group inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer min-h-[36px] transition-colors duration-200"
+          >
+            <span>Open My Portfolio</span>
+            <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </button>
+        </motion.div>
 
-      {/* 4. Amount Invested Chart + 5. Asset Allocation Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* 4. Amount Invested Over Time (2/3 width on desktop) */}
-        <AmountInvestedChart
-          points={chartPoints}
-          hasHistory={hasChartHistory}
-          totalInvested={overviewSummary.totalInvested}
-          selectedCategory={selectedCategory}
-          activeHoldingsCount={overviewSummary.activeCount}
-          range={chartRange}
-          onRangeChange={setChartRange}
-          theme={theme}
-          onAddInvestment={() => setIsAssetModalOpen(true)}
-        />
+        {/* Dedicated Digital Gold / Digital Silver Overview when Tab Selected */}
+        {selectedCategory === 'Digital Gold' && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: DASHBOARD_EASE }}
+          >
+            <DigitalGoldSection
+              metalType="Digital Gold"
+              summary={digitalGoldSummary}
+              holdings={categoryActiveHoldings}
+              formatCurrency={formatCurrency}
+            />
+          </motion.div>
+        )}
+        {selectedCategory === 'Digital Silver' && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: DASHBOARD_EASE }}
+          >
+            <DigitalGoldSection
+              metalType="Digital Silver"
+              summary={digitalSilverSummary}
+              holdings={categoryActiveHoldings}
+              formatCurrency={formatCurrency}
+            />
+          </motion.div>
+        )}
 
-        {/* 5. Asset Allocation Based on Amount Invested (1/3 width on desktop) */}
-        <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm flex flex-col space-y-4 min-w-0">
+        {/* 4. Amount Invested Chart + 5. Asset Allocation Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* 4. Amount Invested Over Time (2/3 width on desktop) */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.05 }}
+            transition={{ duration: 0.45, delay: 0.16, ease: DASHBOARD_EASE }}
+            className="lg:col-span-2 min-w-0 flex"
+          >
+            <AmountInvestedChart
+              points={chartPoints}
+              hasHistory={hasChartHistory}
+              totalInvested={overviewSummary.totalInvested}
+              selectedCategory={selectedCategory}
+              activeHoldingsCount={overviewSummary.activeCount}
+              range={chartRange}
+              onRangeChange={setChartRange}
+              theme={theme}
+              onAddInvestment={() => setIsAssetModalOpen(true)}
+            />
+          </motion.div>
+
+          {/* 5. Asset Allocation Based on Amount Invested (1/3 width on desktop) */}
+          <motion.section
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.05 }}
+            transition={{ duration: 0.45, delay: 0.22, ease: DASHBOARD_EASE }}
+            className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm flex flex-col space-y-4 min-w-0 transition-colors duration-200 hover:border-slate-300 dark:hover:border-slate-700/90"
+          >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
             <div className="flex items-center gap-2">
               <PieChartIcon className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -379,7 +455,7 @@ export const Dashboard: React.FC = () => {
                 {allocationData.slices.map((slice) => (
                   <div
                     key={slice.name}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50/80 dark:bg-[#10141e] border border-slate-200/70 dark:border-slate-800/80 text-xs"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50/80 dark:bg-[#10141e] border border-slate-200/70 dark:border-slate-800/80 text-xs transition-all duration-200 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-[#141a26]"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
@@ -409,18 +485,31 @@ export const Dashboard: React.FC = () => {
               </div>
             </>
           )}
-        </section>
+        </motion.section>
       </div>
 
       {/* 6. Investment Application Breakdown */}
-      <ApplicationBreakdownSection
-        summary={applicationBreakdown}
-        selectedCategory={selectedCategory}
-        formatCurrency={formatCurrency}
-      />
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.45, ease: DASHBOARD_EASE }}
+      >
+        <ApplicationBreakdownSection
+          summary={applicationBreakdown}
+          selectedCategory={selectedCategory}
+          formatCurrency={formatCurrency}
+        />
+      </motion.div>
 
       {/* 7. Top Holdings Section */}
-      <section className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm space-y-4">
+      <motion.section
+        initial={{ opacity: 0, y: 14 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: 0.45, delay: 0.05, ease: DASHBOARD_EASE }}
+        className="rounded-2xl bg-white dark:bg-[#0b0e14] border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm space-y-4 transition-colors duration-200 hover:border-slate-300 dark:hover:border-slate-700/90"
+      >
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
           <div>
             <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white m-0">
@@ -515,7 +604,7 @@ export const Dashboard: React.FC = () => {
                 return (
                   <div
                     key={h.holdingKey}
-                    className="rounded-xl bg-slate-50/70 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5"
+                    className="rounded-xl bg-slate-50/70 dark:bg-[#10141e] border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5 transition-colors duration-200 hover:border-slate-300 dark:hover:border-slate-700"
                   >
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-3 min-w-0">
@@ -570,7 +659,7 @@ export const Dashboard: React.FC = () => {
             </div>
           </>
         )}
-      </section>
+      </motion.section>
 
       {/* Add Investment Modal */}
       {isAssetModalOpen && (
@@ -582,5 +671,6 @@ export const Dashboard: React.FC = () => {
         </Suspense>
       )}
     </div>
+    </MotionConfig>
   );
 };
