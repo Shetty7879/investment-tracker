@@ -306,4 +306,44 @@ describe('companyLogoService', () => {
     expect(jioLiquid.candidateUrls.some((u) => u.includes('jioblackrockliquid.com'))).toBe(false);
     expect(jioLiquid.candidateUrls.some((u) => u.includes('jioblackrockamc.com'))).toBe(true);
   });
+
+  it('eliminates goldmutual.com, bseindia.com Google favicon, and bandanlargemidcap.com 404 URLs even when stored in DB or cache', () => {
+    // 1. goldmutual.com stored in legacy DB/cache falls back cleanly to initials without requesting goldmutual.com
+    const goldMutual = resolveCompanyLogo({
+      name: 'Gold Mutual Fund',
+      assetType: 'Mutual Funds',
+      logoUrl: 'https://www.google.com/s2/favicons?domain=goldmutual.com&sz=128',
+    });
+    expect(goldMutual.candidateUrls.some((u) => u.includes('goldmutual.com'))).toBe(false);
+    expect(goldMutual.url).toBeNull();
+    expect(goldMutual.source).toBe('fallback');
+    expect(goldMutual.initials).toBe('GM');
+
+    // 2. bseindia.com Google favicon URL stored in legacy DB/cache is rejected while verified BSE.NS & official favicon remain
+    const bseWithStaleDbLogo = resolveCompanyLogo({
+      name: 'BSE India',
+      symbol: 'BSE',
+      exchange: 'BSE',
+      assetType: 'Stocks',
+      logoUrl: 'https://www.google.com/s2/favicons?domain=bseindia.com&sz=128',
+    });
+    expect(
+      bseWithStaleDbLogo.candidateUrls.some(
+        (u) => u.includes('google.com/s2/favicons') || u.includes('gstatic.com/faviconV2')
+      )
+    ).toBe(false);
+    expect(bseWithStaleDbLogo.candidateUrls[0]).toBe(
+      'https://assets.parqet.com/logos/symbol/BSE.NS?format=png'
+    );
+
+    // 3. bandanlargemidcap.com (including typo "Bandan") rejects stale URL and resolves verified bandhanmutual.com
+    const bandhanTypo = resolveCompanyLogo({
+      name: 'Bandan Large Mid Cap',
+      assetType: 'Mutual Funds',
+      logoUrl: 'https://www.google.com/s2/favicons?domain=bandanlargemidcap.com&sz=128',
+    });
+    expect(bandhanTypo.candidateUrls.some((u) => u.includes('bandanlargemidcap.com'))).toBe(false);
+    expect(bandhanTypo.candidateUrls.some((u) => u.includes('bandhanmutual.com'))).toBe(true);
+    expect(bandhanTypo.matchedDomain).toBe('bandhanmutual.com');
+  });
 });

@@ -17,6 +17,7 @@ import {
 import { normalizeAssetTypeKey, type ResolveLogoParams } from '../utils/logoResolver';
 import {
   getCachedLogo,
+  isLogoFailed,
   markLogoFailed,
   removeCachedLogo,
 } from '../utils/logoCache';
@@ -119,13 +120,16 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
 
   // Sync candidate list cleanly when asset identity changes
   useEffect(() => {
-    setCandidates(resolution.candidateUrls);
+    const filtered = resolution.candidateUrls.filter((u) => !isLogoFailed(u));
+    setCandidates(filtered);
     setCandidateIndex(0);
-    setHasError(resolution.candidateUrls.length === 0);
+    setHasError(filtered.length === 0);
   }, [asset?.id, resolution]);
 
   const currentUrl =
-    !hasError && candidateIndex < candidates.length ? candidates[candidateIndex] : null;
+    !hasError && candidateIndex < candidates.length && !isLogoFailed(candidates[candidateIndex])
+      ? candidates[candidateIndex]
+      : null;
 
   const handleImageLoad = () => {
     if (currentUrl) {
@@ -152,8 +156,9 @@ export const AssetLogo: React.FC<AssetLogoProps> = ({
       }
     }
 
-    if (candidateIndex + 1 < candidates.length) {
-      setCandidateIndex((prev) => prev + 1);
+    const nextIndex = candidates.findIndex((u, i) => i > candidateIndex && !isLogoFailed(u));
+    if (nextIndex !== -1) {
+      setCandidateIndex(nextIndex);
     } else {
       setHasError(true);
     }
