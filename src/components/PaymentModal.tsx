@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../contexts/AppContext';
 import type { MoneyRecord } from '../types';
 import { X } from 'lucide-react';
@@ -55,6 +56,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       }
     }
   }, [isOpen, repaymentToEdit]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || (!recordToEdit && !personGroup && !repaymentToEdit)) return null;
 
@@ -140,28 +150,34 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in">
-      <div className="relative w-full max-w-md bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] animate-modal-enter">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEditingRepayment ? `Edit Repayment (${displayName})` : `Record Repayment (${displayName})`}
+    >
+      <div className="relative w-full sm:max-w-md h-[100dvh] sm:h-auto sm:max-h-[90dvh] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-855">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <span>
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-150 dark:border-slate-855 shrink-0">
+          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0 pr-2 truncate">
+            <span className="truncate">
               {isEditingRepayment ? `✏️ Edit Repayment (${displayName})` : `💰 Record Repayment (${displayName})`}
             </span>
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 text-xs">
           {errors.submit && (
             <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-500 text-[10px] font-semibold">
               {errors.submit}
@@ -193,11 +209,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </label>
             <input
               type="number"
+              inputMode="decimal"
               step="any"
               value={paymentAmount}
               onChange={(e) => setPaymentAmount(e.target.value)}
               placeholder="0.00"
-              className={`w-full rounded-xl border ${
+              className={`w-full min-h-[44px] rounded-xl border ${
                 errors.paymentAmount ? 'border-red-500 focus:ring-red-500/10' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
               } bg-transparent py-2.5 px-3.5 outline-none text-slate-950 dark:text-white transition-all`}
             />
@@ -222,31 +239,32 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. UPI / Cash"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-950 dark:text-white transition-all min-h-[42px]"
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2.5 px-3.5 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 text-slate-950 dark:text-white transition-all"
               />
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-150 dark:border-slate-855">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-150 dark:border-slate-855 pb-[env(safe-area-inset-bottom)]">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-xs hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] text-slate-700 dark:text-slate-350 font-bold text-xs hover:bg-indigo-50/40 hover:border-indigo-500/20 dark:hover:bg-slate-800 transition-all cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer"
             >
               {isSubmitting ? 'Saving...' : isEditingRepayment ? 'Save Repayment' : 'Record Repayment'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

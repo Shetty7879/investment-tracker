@@ -1,10 +1,18 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { usePortfolio } from '../hooks/usePortfolio';
-import type { Investment } from '../types';
-import { InvestmentModal } from '../components/InvestmentModal';
-import { SplitModal } from '../components/SplitModal';
-import { TransactionModal } from '../components/TransactionModal';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import type { Investment, Transaction } from '../types';
+
+const InvestmentModal = lazy(() =>
+  import('../components/InvestmentModal').then((m) => ({ default: m.InvestmentModal }))
+);
+const SplitModal = lazy(() =>
+  import('../components/SplitModal').then((m) => ({ default: m.SplitModal }))
+);
+const TransactionModal = lazy(() =>
+  import('../components/TransactionModal').then((m) => ({ default: m.TransactionModal }))
+);
 import { getConsolidatedHoldings, isHoldingActive, isHoldingSold, getHoldingStatusBadgeInfo, formatQuantityWithUnit } from '../utils/consolidation';
 import type { ConsolidatedHolding } from '../utils/consolidation';
 import {
@@ -17,8 +25,10 @@ import {
   PlusCircle,
   MinusCircle,
   Scissors,
-  Trash2
+  Trash2,
+  Pencil
 } from 'lucide-react';
+import { isTransactionEditable } from '../services/transactionEditService';
 import { PlatformBadge } from '../components/PlatformBadge';
 import { AssetLogo } from '../components/AssetLogo';
 import { getAssetTypeBadgeStyle } from '../utils/badgeStyles';
@@ -63,8 +73,9 @@ export const Investments: React.FC = () => {
 
   // Transactions State
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
-  const [selectedHolding, setSelectedHolding] = useState<ConsolidatedHolding | null>(null);
+  const [selectedHoldingKey, setSelectedHoldingKey] = useState<string | null>(null);
   const [txModalMode, setTxModalMode] = useState<'BUY' | 'SELL'>('BUY');
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   // Filter & Sort States
   const [typeFilter, setTypeFilter] = useState<PortfolioCategoryTab>('All');
@@ -72,6 +83,7 @@ export const Investments: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'sold'>('all');
   const [sortOption, setSortOption] = useState<SortOptionType>('latest-investment');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 180);
 
   // Investment Details Pagination State (10 records per page)
   const ITEMS_PER_PAGE = 10;
@@ -84,17 +96,22 @@ export const Investments: React.FC = () => {
   // Reset investment page to 1 whenever any filter/sort/search changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, platformFilter, statusFilter, typeFilter, sortOption]);
+  }, [debouncedSearchQuery, platformFilter, statusFilter, typeFilter, sortOption]);
 
   // Reset transaction page to 1 whenever selected holding changes
   useEffect(() => {
     setTxCurrentPage(1);
-  }, [selectedHolding?.holdingKey]);
+  }, [selectedHoldingKey]);
 
   // Consolidated Holdings
   const consolidatedHoldings = useMemo(() => {
     return getConsolidatedHoldings(holdings, allTransactions, marketPrices);
   }, [holdings, allTransactions, marketPrices]);
+
+  const selectedHolding = useMemo(() => {
+    if (!selectedHoldingKey) return null;
+    return consolidatedHoldings.find((h) => h.holdingKey === selectedHoldingKey) || null;
+  }, [consolidatedHoldings, selectedHoldingKey]);
 
   // Extract unique platforms for dropdown filter
   const availablePlatforms = useMemo(() => {
@@ -128,19 +145,27 @@ export const Investments: React.FC = () => {
   };
 
   const handleOpenBuy = (holding: ConsolidatedHolding) => {
-    setSelectedHolding(holding);
+    setSelectedHoldingKey(holding.holdingKey);
+    setEditingTransaction(null);
     setTxModalMode('BUY');
     setIsTxModalOpen(true);
   };
 
   const handleOpenSell = (holding: ConsolidatedHolding) => {
-    setSelectedHolding(holding);
+    setSelectedHoldingKey(holding.holdingKey);
+    setEditingTransaction(null);
     setTxModalMode('SELL');
     setIsTxModalOpen(true);
   };
 
+  const handleOpenEditTransaction = (tx: Transaction) => {
+    setEditingTransaction(tx);
+    setTxModalMode(tx.type === 'SELL' ? 'SELL' : 'BUY');
+    setIsTxModalOpen(true);
+  };
+
   const handleOpenTransactions = (holding: ConsolidatedHolding) => {
-    setSelectedHolding(holding);
+    setSelectedHoldingKey(holding.holdingKey);
     setTxCurrentPage(1);
     const txElement = document.getElementById('transactions-section');
     if (txElement) {
@@ -155,7 +180,7 @@ export const Investments: React.FC = () => {
       if (statusFilter === 'sold' && !isHoldingSold(h)) return false;
       if (platformFilter !== 'All' && h.broker !== platformFilter) return false;
 
-      const query = searchQuery.trim().toLowerCase();
+      const query = debouncedSearchQuery.trim().toLowerCase();
       if (query) {
         const nameMatch = h.assetName.toLowerCase().includes(query);
         const symbolMatch = h.symbol ? h.symbol.toLowerCase().includes(query) : false;
@@ -164,7 +189,7 @@ export const Investments: React.FC = () => {
       }
       return true;
     });
-  }, [consolidatedHoldings, statusFilter, platformFilter, searchQuery]);
+  }, [consolidatedHoldings, statusFilter, platformFilter, debouncedSearchQuery]);
 
   const categoryTabCounts = useMemo(() => {
     return getPortfolioCategoryCounts(toolbarFilteredHoldings);
@@ -234,6 +259,7 @@ export const Investments: React.FC = () => {
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
+            type="button"
             onClick={handleAddNew}
             className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm hover:shadow transition-all cursor-pointer w-full sm:w-auto min-h-[44px]"
           >
@@ -264,9 +290,9 @@ export const Investments: React.FC = () => {
                 placeholder="Search by asset name, symbol, or platform..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl bg-transparent text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] placeholder-slate-400 dark:placeholder-slate-550 min-h-[40px]"
+                className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-800 rounded-xl bg-transparent text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] placeholder-slate-400 dark:placeholder-slate-550 min-h-[44px]"
               />
-              <span className="absolute left-3 top-2.5 text-slate-400 dark:text-slate-555 text-xs">🔍</span>
+              <span className="absolute left-3 top-3 text-slate-400 dark:text-slate-555 text-xs">🔍</span>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
@@ -278,7 +304,7 @@ export const Investments: React.FC = () => {
                 <select
                   value={platformFilter}
                   onChange={e => setPlatformFilter(e.target.value)}
-                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[40px]"
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[44px]"
                 >
                   <option value="All">All Platforms</option>
                   {availablePlatforms.map(p => (
@@ -290,8 +316,9 @@ export const Investments: React.FC = () => {
               {/* Status Filter (Strict order: All -> Active -> Sold) */}
               <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl w-full sm:w-auto justify-between">
                 <button
+                  type="button"
                   onClick={() => setStatusFilter('all')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[40px] sm:min-h-[36px] ${
                     statusFilter === 'all'
                       ? 'bg-indigo-650 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -300,8 +327,9 @@ export const Investments: React.FC = () => {
                   All
                 </button>
                 <button
+                  type="button"
                   onClick={() => setStatusFilter('active')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[40px] sm:min-h-[36px] ${
                     statusFilter === 'active'
                       ? 'bg-indigo-650 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -310,8 +338,9 @@ export const Investments: React.FC = () => {
                   Active
                 </button>
                 <button
+                  type="button"
                   onClick={() => setStatusFilter('sold')}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[36px] ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer text-center min-h-[40px] sm:min-h-[36px] ${
                     statusFilter === 'sold'
                       ? 'bg-indigo-650 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -329,7 +358,7 @@ export const Investments: React.FC = () => {
                 <select
                   value={sortOption}
                   onChange={e => setSortOption(e.target.value as SortOptionType)}
-                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[40px]"
+                  className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[44px]"
                 >
                   <option value="latest-investment">Latest Transaction</option>
                   <option value="oldest-investment">Oldest Transaction</option>
@@ -556,24 +585,27 @@ export const Investments: React.FC = () => {
                     {/* Quick Actions Footer */}
                     <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-850 pt-2.5">
                       <button
+                        type="button"
                         onClick={() => handleOpenTransactions(holding)}
-                        className="text-xs text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1.5 hover:underline cursor-pointer min-h-[36px]"
+                        className="text-xs text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1.5 hover:underline cursor-pointer min-h-[44px] py-1"
                       >
                         <History className="h-3.5 w-3.5" />
                         <span>{holding.txCount} Transaction{holding.txCount !== 1 ? 's' : ''}</span>
                       </button>
 
                       {isActive && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => handleOpenBuy(holding)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] cursor-pointer hover:bg-emerald-700 transition-colors min-h-[32px]"
+                            className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white font-bold text-[11px] cursor-pointer hover:bg-emerald-700 transition-colors min-h-[44px]"
                           >
                             + BUY
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleOpenSell(holding)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[10px] cursor-pointer hover:bg-rose-700 transition-colors min-h-[32px]"
+                            className="px-3.5 py-2 rounded-lg bg-rose-600 text-white font-bold text-[11px] cursor-pointer hover:bg-rose-700 transition-colors min-h-[44px]"
                           >
                             SELL
                           </button>
@@ -630,21 +662,21 @@ export const Investments: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleOpenBuy(selectedHolding)}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm min-h-[36px]"
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm min-h-[44px]"
                     >
                       + BUY
                     </button>
                     <button
                       type="button"
                       onClick={() => handleOpenSell(selectedHolding)}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm min-h-[36px]"
+                      className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm min-h-[44px]"
                     >
                       SELL
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedHolding(null)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold text-xs transition-all cursor-pointer min-h-[36px]"
+                      onClick={() => setSelectedHoldingKey(null)}
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold text-xs transition-all cursor-pointer min-h-[44px]"
                     >
                       Clear Selection
                     </button>
@@ -656,86 +688,182 @@ export const Investments: React.FC = () => {
                     No transactions recorded for {selectedHolding.assetName}.
                   </div>
                 ) : (
-                  <div className="border border-slate-200 dark:border-slate-855 rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto w-full">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <colgroup>
-                          <col style={{ width: '130px' }} />
-                          <col style={{ width: '100px' }} />
-                          <col style={{ width: '140px' }} />
-                          <col style={{ width: '140px' }} />
-                          <col style={{ width: '150px' }} />
-                          <col style={{ width: '110px' }} />
-                          <col style={{ width: '90px' }} />
-                        </colgroup>
-                        <thead className="bg-slate-50/50 dark:bg-slate-900/40 text-slate-405 dark:text-slate-500 text-[9px] font-bold uppercase tracking-wider border-b border-slate-150 dark:border-slate-855">
-                          <tr>
-                            <th className="px-4 py-3">Date</th>
-                            <th className="px-3 py-3">Type</th>
-                            <th className="px-3 py-3 text-right">Quantity / Units</th>
-                            <th className="px-3 py-3 text-right">Price / NAV</th>
-                            <th className="px-4 py-3 text-right">Amount</th>
-                            <th className="px-3 py-3 text-right">Charges</th>
-                            <th className="px-4 py-3 text-center">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-150 dark:divide-slate-850 font-medium">
-                          {paginatedTransactions.map((tx) => (
-                            <tr key={tx.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors">
-                              <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">{tx.date || '—'}</td>
-                              <td className="px-3 py-3 whitespace-nowrap">
-                                <span className={`px-2 py-0.5 rounded font-extrabold text-[9px] ${
-                                  tx.type === 'BUY'
-                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                                    : tx.type === 'SELL'
-                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                                }`}>
-                                  {tx.type}
-                                </span>
-                              </td>
-                              <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                  <div className="space-y-3">
+                    {/* Desktop Transactions Table */}
+                    <div className="hidden sm:block border border-slate-200 dark:border-slate-855 rounded-xl overflow-hidden">
+                      <div className="overflow-x-auto w-full">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <colgroup>
+                            <col style={{ width: '130px' }} />
+                            <col style={{ width: '100px' }} />
+                            <col style={{ width: '140px' }} />
+                            <col style={{ width: '140px' }} />
+                            <col style={{ width: '150px' }} />
+                            <col style={{ width: '110px' }} />
+                            <col style={{ width: '108px' }} />
+                          </colgroup>
+                          <thead className="bg-slate-50/50 dark:bg-slate-900/40 text-slate-405 dark:text-slate-500 text-[9px] font-bold uppercase tracking-wider border-b border-slate-150 dark:border-slate-855">
+                            <tr>
+                              <th className="px-4 py-3">Date</th>
+                              <th className="px-3 py-3">Type</th>
+                              <th className="px-3 py-3 text-right">Quantity / Units</th>
+                              <th className="px-3 py-3 text-right">Price / NAV</th>
+                              <th className="px-4 py-3 text-right">Amount</th>
+                              <th className="px-3 py-3 text-right">Charges</th>
+                              <th className="px-4 py-3 text-center">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-150 dark:divide-slate-850 font-medium">
+                            {paginatedTransactions.map((tx) => (
+                              <tr key={tx.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors">
+                                <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">{tx.date || '—'}</td>
+                                <td className="px-3 py-3 whitespace-nowrap">
+                                  <span className={`px-2 py-0.5 rounded font-extrabold text-[9px] ${
+                                    tx.type === 'BUY'
+                                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                      : tx.type === 'SELL'
+                                      ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                                      : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                                  }`}>
+                                    {tx.type}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                  {isDigitalGoldOrSilverType(selectedHolding.category)
+                                    ? formatCommodityWeight(tx.quantity || 0, 'auto')
+                                    : (tx.quantity?.toLocaleString(undefined, { maximumFractionDigits: 4 }) || 0)}
+                                </td>
+                                <td className="px-3 py-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                  {isDigitalGoldOrSilverType(selectedHolding.category) && !(tx.price > 0)
+                                    ? '—'
+                                    : formatCurrency(tx.price || 0)}
+                                </td>
+                                <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap">
+                                  <span className={tx.type === 'BUY' ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                                    {formatCurrency(tx.amount || (tx.quantity * tx.price))}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap font-semibold">
+                                  {tx.charges ? formatCurrency(tx.charges) : '₹0'}
+                                </td>
+                                <td className="px-4 py-3 text-center whitespace-nowrap">
+                                  <div className="inline-flex items-center justify-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={!isTransactionEditable(tx)}
+                                      onClick={() => handleOpenEditTransaction(tx)}
+                                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center"
+                                      title={isTransactionEditable(tx) ? 'Edit Transaction' : 'Only BUY and SELL transactions can be edited'}
+                                      aria-label="Edit transaction"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        if (window.confirm('Are you sure you want to delete this transaction record?')) {
+                                          await deleteTransaction(tx.id);
+                                        }
+                                      }}
+                                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition-all cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center"
+                                      title="Delete Transaction"
+                                      aria-label="Delete transaction"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Mobile Transactions Cards */}
+                    <div className="sm:hidden space-y-2.5">
+                      {paginatedTransactions.map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-855 bg-slate-50/50 dark:bg-slate-900/40 p-3.5 space-y-2.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className={`px-2 py-0.5 rounded font-extrabold text-[10px] shrink-0 ${
+                                tx.type === 'BUY'
+                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                  : tx.type === 'SELL'
+                                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                                  : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                              }`}>
+                                {tx.type}
+                              </span>
+                              <span className="font-bold text-slate-700 dark:text-slate-300 truncate">{tx.date || '—'}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={!isTransactionEditable(tx)}
+                                onClick={() => handleOpenEditTransaction(tx)}
+                                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                                title={isTransactionEditable(tx) ? 'Edit Transaction' : 'Only BUY and SELL transactions can be edited'}
+                                aria-label="Edit transaction"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (window.confirm('Are you sure you want to delete this transaction record?')) {
+                                    await deleteTransaction(tx.id);
+                                  }
+                                }}
+                                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition-all cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                                title="Delete Transaction"
+                                aria-label="Delete transaction"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
+                            <div>
+                              <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-405 dark:text-slate-500">Quantity</span>
+                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                                 {isDigitalGoldOrSilverType(selectedHolding.category)
                                   ? formatCommodityWeight(tx.quantity || 0, 'auto')
                                   : (tx.quantity?.toLocaleString(undefined, { maximumFractionDigits: 4 }) || 0)}
-                              </td>
-                              <td className="px-3 py-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-405 dark:text-slate-500">Amount</span>
+                              <span className={`font-extrabold tabular-nums ${tx.type === 'BUY' ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                {formatCurrency(tx.amount || (tx.quantity * tx.price))}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-405 dark:text-slate-500">Price / NAV</span>
+                              <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                                 {isDigitalGoldOrSilverType(selectedHolding.category) && !(tx.price > 0)
                                   ? '—'
                                   : formatCurrency(tx.price || 0)}
-                              </td>
-                              <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap">
-                                <span className={tx.type === 'BUY' ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}>
-                                  {formatCurrency(tx.amount || (tx.quantity * tx.price))}
-                                </span>
-                              </td>
-                              <td className="px-3 py-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap font-semibold">
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-405 dark:text-slate-500">Charges</span>
+                              <span className="font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                                 {tx.charges ? formatCurrency(tx.charges) : '₹0'}
-                              </td>
-                              <td className="px-4 py-3 text-center whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    if (window.confirm('Are you sure you want to delete this transaction record?')) {
-                                      deleteTransaction(tx.id);
-                                      showToast('Transaction deleted successfully.', 'info');
-                                    }
-                                  }}
-                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition-all cursor-pointer min-h-[32px] min-w-[32px]"
-                                  title="Delete Transaction"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
 
                     {/* Transaction Activity Log Pagination Bar */}
                     {totalTxItems > 0 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40 p-4 border-t border-slate-150 dark:border-slate-855">
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40 p-4 border border-slate-200 dark:border-slate-855 rounded-xl">
                         <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                           Showing <strong className="text-slate-900 dark:text-white font-extrabold">{txStartItem}–{txEndItem}</strong> of <strong className="text-slate-900 dark:text-white font-extrabold">{totalTxItems}</strong>
                         </div>
@@ -757,25 +885,37 @@ export const Investments: React.FC = () => {
         </div>
       )}
 
-      {/* Modals */}
-      <InvestmentModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        investmentToEdit={editingInvestment}
-      />
+      {/* Modals (lazy-loaded on open) */}
+      <Suspense fallback={null}>
+        {isModalOpen && (
+          <InvestmentModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            investmentToEdit={editingInvestment}
+          />
+        )}
 
-      <SplitModal
-        isOpen={isSplitModalOpen}
-        onClose={() => setIsSplitModalOpen(false)}
-        investment={selectedSplitInvestment}
-      />
+        {isSplitModalOpen && (
+          <SplitModal
+            isOpen={isSplitModalOpen}
+            onClose={() => setIsSplitModalOpen(false)}
+            investment={selectedSplitInvestment}
+          />
+        )}
 
-      <TransactionModal
-        isOpen={isTxModalOpen}
-        onClose={() => setIsTxModalOpen(false)}
-        holding={selectedHolding}
-        initialMode={txModalMode}
-      />
+        {isTxModalOpen && (
+          <TransactionModal
+            isOpen={isTxModalOpen}
+            onClose={() => {
+              setIsTxModalOpen(false);
+              setEditingTransaction(null);
+            }}
+            holding={selectedHolding}
+            initialMode={txModalMode}
+            transactionToEdit={editingTransaction}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

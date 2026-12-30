@@ -39,6 +39,15 @@ export const SplitModal: React.FC<SplitModalProps> = ({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !investment) return null;
 
   const holding = holdings.find(h => h.id === investment.id);
@@ -116,24 +125,31 @@ export const SplitModal: React.FC<SplitModalProps> = ({
   const unitLabel = displayType === 'Stock' ? 'shares' : 'units';
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in">
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-2xl shadow-2xl flex flex-col max-h-[95vh] animate-modal-enter z-[10000]">
+    <div
+      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/75 backdrop-blur-sm overflow-y-auto font-semibold animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Record ${displayType} Split`}
+    >
+      <div className="relative w-full sm:max-w-lg h-[100dvh] sm:h-auto sm:max-h-[90dvh] bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-modal-enter z-[10000]">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-855">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-150 dark:border-slate-855 shrink-0">
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <span>⚙️ Record {displayType} Split</span>
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 text-xs overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 text-xs flex-1 overflow-y-auto overscroll-contain">
           {errors.submit && (
             <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-500 text-[10px] font-semibold">
               {errors.submit}
@@ -216,7 +232,7 @@ export const SplitModal: React.FC<SplitModalProps> = ({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent text-slate-900 dark:text-white outline-none focus:border-indigo-500 font-bold"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent text-slate-900 dark:text-white outline-none focus:border-indigo-500 font-bold"
               placeholder="e.g. 1:2 stock split corporate action"
             />
           </div>
@@ -278,18 +294,18 @@ export const SplitModal: React.FC<SplitModalProps> = ({
           </div>
 
           {/* Actions */}
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-3 pt-2 pb-[env(safe-area-inset-bottom)]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-transparent text-slate-700 dark:text-slate-300 font-bold transition-all cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/60"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-transparent text-slate-700 dark:text-slate-300 font-bold transition-all cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/60"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-indigo-650/10 active:scale-[0.98]"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-indigo-650/10 active:scale-[0.98]"
             >
               {isSubmitting ? 'Applying...' : 'Apply Split'}
             </button>

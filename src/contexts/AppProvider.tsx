@@ -9,7 +9,8 @@ import {
 
 import { fetchMarketPrices } from '../services/marketDataService';
 import type { MarketPriceData } from '../services/marketDataService';
-import { isIndianMarketOpen, calculateHoldingMetrics } from '../services/portfolioCalculationService';
+import { isIndianMarketOpen, calculateHoldingMetrics, isMutualFundCategory } from '../services/portfolioCalculationService';
+import { applyTransactionDeletion, applyTransactionUpdate } from '../services/transactionEditService';
 import {
   loadFridayTrackData,
   saveFridayTrackData,
@@ -322,10 +323,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const navigateTo = (tab: string) => {
+  const navigateTo = useCallback((tab: string) => {
     window.location.hash = `#/${tab}`;
     setActiveTab(tab);
-  };
+  }, []);
 
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -364,13 +365,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }).catch(err => console.error('Failed to sync monthly target preference:', err));
   };
 
-  const showToast = (message: string, type: 'success' | 'info' | 'warning' = 'info') => {
+  const showToast = useCallback((message: string, type: 'success' | 'info' | 'warning' = 'info') => {
     setToast({ message, type });
-  };
+  }, []);
 
-  const hideToast = () => {
+  const hideToast = useCallback(() => {
     setToast(null);
-  };
+  }, []);
 
   // CRUD for Investments (User additions set isDemo: false and default owner to Me)
   const addInvestment = async (inv: Omit<Investment, 'id'>) => {
@@ -561,7 +562,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // CRUD for Transactions
-  const addTransaction = async (tx: Omit<Transaction, 'id' | 'createdAt'>) => {
+  const addTransaction = async (tx: Omit<Transaction, 'id' | 'createdAt'>): Promise<boolean> => {
     const newTx: Transaction = {
       ...tx,
       id: generateId(),
@@ -605,13 +606,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextInvs = investments.map(inv => {
       if (inv.id === tx.investmentId) {
         const parentTxs = nextTxs.filter(t => t.investmentId === inv.id);
+        const category = inv.category || inv.assetType;
         const metrics = calculateHoldingMetrics(inv, parentTxs, marketPrices);
-        const isCommodity = isDigitalGoldOrSilverType(inv.category || inv.assetType);
+        const isCommodity = isDigitalGoldOrSilverType(category);
+        const isMF = isMutualFundCategory(category);
         return {
           ...inv,
           quantity: metrics.quantity,
           buyPrice: metrics.buyPrice,
           investedAmount: metrics.investedAmount,
+          ...(isMF ? {
+            units: metrics.quantity,
+            nav: metrics.buyPrice > 0 ? metrics.buyPrice : inv.nav,
+          } : {}),
           ...(isCommodity ? {
             weightGrams: metrics.quantity,
             weightStorageUnit: 'g' as const,
@@ -628,67 +635,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setInvestments(nextInvs);
       setTransactions(nextTxs);
       showToast('Transaction added successfully!', 'success');
+      return true;
     }
+    showToast('Failed to save transaction. Please try again.', 'warning');
+    return false;
   };
 
-  const deleteTransaction = async (id: string) => {
-    const txToDelete = transactions.find(t => t.id === id);
-    const nextTxs = transactions.filter(t => t.id !== id);
-
-    let nextInvs = [...investments];
-    if (txToDelete) {
-      nextInvs = investments.map(inv => {
-        if (inv.id === txToDelete.investmentId) {
-          const parentTxs = nextTxs.filter(t => t.investmentId === inv.id);
-          const metrics = calculateHoldingMetrics(inv, parentTxs, marketPrices);
-          const isCommodity = isDigitalGoldOrSilverType(inv.category || inv.assetType);
-          return {
-            ...inv,
-            quantity: metrics.quantity,
-            buyPrice: metrics.buyPrice,
-            investedAmount: metrics.investedAmount,
-            ...(isCommodity ? {
-              weightGrams: metrics.quantity,
-              weightStorageUnit: 'g' as const,
-              buyPricePerGram: metrics.buyPrice > 0 ? metrics.buyPrice : undefined,
-            } : {}),
-            updatedAt: new Date().toISOString()
-          };
-        }
-        return inv;
-      });
-    }
+  const deleteTransaction = async (id: string): Promise<boolean> => {
+    const { nextInvestments: nextInvs, nextTransactions: nextTxs } = applyTransactionDeletion({
+      investments,
+      transactions,
+      transactionId: id,
+      marketPrices,
+    });
 
     const success = await syncWithCloud(nextInvs, nextTxs, goals, moneyRecords);
     if (success) {
       setInvestments(nextInvs);
       setTransactions(nextTxs);
       showToast('Transaction deleted successfully.', 'info');
+      return true;
     }
+    showToast('Failed to delete transaction. Please try again.', 'warning');
+    return false;
   };
 
-  const updateTransaction = async (updated: Transaction) => {
-    const nextTxs = transactions.map(t => t.id === updated.id ? updated : t);
-
-    const nextInvs = investments.map(inv => {
-      if (inv.id === updated.investmentId) {
-        const parentTxs = nextTxs.filter(t => t.investmentId === inv.id);
-        const metrics = calculateHoldingMetrics(inv, parentTxs, marketPrices);
-        const isCommodity = isDigitalGoldOrSilverType(inv.category || inv.assetType);
-        return {
-          ...inv,
-          quantity: metrics.quantity,
-          buyPrice: metrics.buyPrice,
-          investedAmount: metrics.investedAmount,
-          ...(isCommodity ? {
-            weightGrams: metrics.quantity,
-            weightStorageUnit: 'g' as const,
-            buyPricePerGram: metrics.buyPrice > 0 ? metrics.buyPrice : undefined,
-          } : {}),
-          updatedAt: new Date().toISOString()
-        };
-      }
-      return inv;
+  const updateTransaction = async (updated: Transaction): Promise<boolean> => {
+    const { nextInvestments: nextInvs, nextTransactions: nextTxs } = applyTransactionUpdate({
+      investments,
+      transactions,
+      updated,
+      generateId,
+      marketPrices,
     });
 
     const success = await syncWithCloud(nextInvs, nextTxs, goals, moneyRecords);
@@ -696,7 +674,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setInvestments(nextInvs);
       setTransactions(nextTxs);
       showToast('Transaction updated successfully!', 'success');
+      return true;
     }
+    showToast('Failed to update transaction. Please try again.', 'warning');
+    return false;
   };
 
   // CRUD for Goals (automatically set owner = "Me" and isDemo = false)
@@ -1341,7 +1322,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const formatCurrency = (value: number): string => {
+  const formatCurrency = useCallback((value: number): string => {
     let locale = 'en-IN';
     let currencyCode = 'INR';
 
@@ -1364,76 +1345,107 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const symbols = { INR: '₹', USD: '$', EUR: '€' };
       return `${symbols[currency] || '₹'}${value.toLocaleString()}`;
     }
-  };
+  }, [currency]);
+
+  const contextValue = useMemo(
+    () => ({
+      theme,
+      toggleTheme,
+      currency,
+      setCurrency,
+      monthlyTarget,
+      setMonthlyTarget,
+      investments,
+      addInvestment,
+      updateInvestment,
+      deleteInvestment,
+      goals,
+      addGoal,
+      updateGoal,
+      deleteGoal,
+      transactions,
+      addTransaction,
+      deleteTransaction,
+      updateTransaction,
+      moneyRecords,
+      addMoneyRecord,
+      updateMoneyRecord,
+      replaceMoneyRecords,
+      deleteMoneyRecord,
+      markMoneyRecordReceived,
+      dividends,
+      addDividend,
+      updateDividend,
+      deleteDividend,
+      markDividendPaid,
+      refreshDividendData,
+      isRefreshingDividends,
+      resetData,
+      loadDemoData,
+      clearDemoData,
+      hasDemoData,
+      loadDemoGoals,
+      clearDemoGoals,
+      hasDemoGoals,
+      clearAllData,
+      exportData,
+      importData,
+      formatCurrency,
+      toast,
+      showToast,
+      hideToast,
+      activeTab,
+      navigateTo,
+      ownerFilter,
+      setOwnerFilter,
+      dataTypeFilter,
+      setDataTypeFilter,
+      marketPrices,
+      refreshMarketPrices,
+      isRefreshingPrices,
+      isCloudDataLoading,
+      lastSyncedAt,
+      migrateLocalData,
+      isSyncing,
+      userProfile,
+      updateUserProfile,
+      isEditProfileOpen,
+      openEditProfile,
+      closeEditProfile,
+    }),
+    // Only recompute provider value when underlying state or memoized callbacks change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      theme,
+      currency,
+      monthlyTarget,
+      investments,
+      goals,
+      transactions,
+      moneyRecords,
+      dividends,
+      isRefreshingDividends,
+      formatCurrency,
+      toast,
+      showToast,
+      hideToast,
+      activeTab,
+      navigateTo,
+      ownerFilter,
+      dataTypeFilter,
+      marketPrices,
+      refreshMarketPrices,
+      isRefreshingPrices,
+      isCloudDataLoading,
+      lastSyncedAt,
+      isSyncing,
+      userProfile,
+      isEditProfileOpen,
+    ]
+  );
 
   return (
-    <AppContext.Provider
-      value={{
-        theme,
-        toggleTheme,
-        currency,
-        setCurrency,
-        monthlyTarget,
-        setMonthlyTarget,
-        investments,
-        addInvestment,
-        updateInvestment,
-        deleteInvestment,
-        goals,
-        addGoal,
-        updateGoal,
-        deleteGoal,
-        transactions,
-        addTransaction,
-        deleteTransaction,
-        updateTransaction,
-        moneyRecords,
-        addMoneyRecord,
-        updateMoneyRecord,
-        replaceMoneyRecords,
-        deleteMoneyRecord,
-        markMoneyRecordReceived,
-        dividends,
-        addDividend,
-        updateDividend,
-        deleteDividend,
-        markDividendPaid,
-        refreshDividendData,
-        isRefreshingDividends,
-        resetData,
-        loadDemoData,
-        clearDemoData,
-        hasDemoData,
-        loadDemoGoals,
-        clearDemoGoals,
-        hasDemoGoals,
-        clearAllData,
-        exportData,
-        importData,
-        formatCurrency,
-        toast,
-        showToast,
-        hideToast,
-        activeTab,
-        navigateTo,
-        ownerFilter,
-        setOwnerFilter,
-        dataTypeFilter,
-        setDataTypeFilter,
-        marketPrices,
-        refreshMarketPrices,
-        isRefreshingPrices,
-        isCloudDataLoading,
-        lastSyncedAt,
-        migrateLocalData,
-        isSyncing,
-        userProfile,
-        updateUserProfile,
-        isEditProfileOpen,
-        openEditProfile,
-        closeEditProfile
-      }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );

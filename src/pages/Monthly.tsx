@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { usePortfolio } from '../hooks/usePortfolio';
 import { calculateMonthlyInvestments, calculateMonthlyInvested, isDemoInvestment } from '../services/portfolioCalculationService';
@@ -13,7 +13,10 @@ import {
   ReferenceLine
 } from 'recharts';
 import { Calendar, Plus, BarChart3, Landmark, ShieldCheck } from 'lucide-react';
-import { InvestmentModal } from '../components/InvestmentModal';
+
+const InvestmentModal = lazy(() =>
+  import('../components/InvestmentModal').then((m) => ({ default: m.InvestmentModal }))
+);
 
 // Monthly Savings Planner – uses real investment data only
 export const Monthly: React.FC = () => {
@@ -106,8 +109,9 @@ export const Monthly: React.FC = () => {
           </div>
         </div>
         <button
+          type="button"
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-indigo-650/15"
+          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white font-semibold text-sm transition-colors cursor-pointer shadow-lg shadow-indigo-650/15 w-full sm:w-auto min-h-[44px]"
         >
           <Plus className="h-4 w-4" />
           <span>Record Purchase</span>
@@ -115,48 +119,52 @@ export const Monthly: React.FC = () => {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Monthly Target */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider mb-2">
             <span>📅 Monthly Target</span>
-            <Landmark className="h-4 w-4 text-slate-400 dark:text-slate-650" />
+            <Landmark className="h-4 w-4 text-slate-400 dark:text-slate-650 shrink-0" />
           </div>
           <div className="flex flex-col gap-2">
             {monthlyTarget && monthlyTarget > 0 ? (
               <>
-                <div className="flex items-baseline justify-between">
-                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-none tabular-nums truncate">
                     {formatCurrency(monthlyTarget)}
                   </div>
                   <button
+                    type="button"
                     onClick={() => setMonthlyTarget(0)}
-                    className="text-[10px] font-bold text-indigo-650 dark:text-indigo-400 hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-indigo-650 dark:text-indigo-400 hover:underline cursor-pointer shrink-0 min-h-[32px] px-1"
                   >
                     Edit
                   </button>
                 </div>
-                <div className="text-xs text-slate-400 dark:text-slate-555 mt-1.5 font-medium">
+                <div className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-555 mt-1 font-medium truncate">
                   Annual plan: {formatCurrency(monthlyTarget * 12)}
                 </div>
               </>
             ) : (
               <>
-                <div className="text-2xl font-extrabold text-slate-400 dark:text-slate-500 leading-none">
+                <div className="text-lg sm:text-2xl font-extrabold text-slate-400 dark:text-slate-500 leading-none">
                   Not set
                 </div>
-                <div className="flex items-center gap-2 mt-3">
+                <div className="flex items-center gap-1.5 mt-2">
                   <input
                     type="number"
+                    inputMode="decimal"
                     min="0"
-                    placeholder="Enter target"
+                    placeholder="Target"
                     value={newTarget}
                     onChange={e => setNewTarget(e.target.value)}
-                    className="w-24 p-1.5 border border-slate-200 dark:border-slate-800 rounded bg-transparent text-slate-900 dark:text-white text-xs"
+                    aria-label="Monthly investment target"
+                    className="flex-1 min-w-0 px-2.5 py-2 border border-slate-200 dark:border-slate-800 rounded-lg bg-transparent text-slate-900 dark:text-white text-xs min-h-[40px]"
                   />
                   <button
+                    type="button"
                     onClick={handleSetTarget}
-                    className="px-3 py-1 bg-indigo-650 text-white rounded text-xs hover:bg-indigo-700 transition cursor-pointer"
+                    className="px-3 py-2 bg-indigo-650 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition cursor-pointer shrink-0 min-h-[40px]"
                   >
                     Set
                   </button>
@@ -168,24 +176,24 @@ export const Monthly: React.FC = () => {
         </div>
 
         {/* Invested This Month */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider mb-2">
             <span>📈 Invested This Month</span>
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
+          <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {formatCurrency(investedThisMonth)}
           </div>
         </div>
 
         {/* Remaining This Month */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider mb-2">
-            <span>💸 Remaining This Month</span>
+            <span>💸 Remaining</span>
           </div>
-          <div className="text-2xl font-extrabold leading-none">
+          <div className="text-lg sm:text-2xl font-extrabold leading-none tabular-nums truncate">
             {monthlyTarget && monthlyTarget > 0 ? (
               remainingThisMonth > 0 ? formatCurrency(remainingThisMonth) :
-                remainingThisMonth === 0 ? "Target reached" : formatCurrency(Math.abs(remainingThisMonth)) + " over target"
+                remainingThisMonth === 0 ? "Target reached" : formatCurrency(Math.abs(remainingThisMonth)) + " over"
             ) : (
               "—"
             )}
@@ -193,12 +201,12 @@ export const Monthly: React.FC = () => {
         </div>
 
         {/* Target Progress */}
-        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#0d0f17] border border-slate-202 dark:border-slate-850 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider mb-2">
-            <span>🎯 Target Progress</span>
-            <ShieldCheck className="h-4 w-4 text-emerald-500" />
+            <span>🎯 Progress</span>
+            <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="text-2xl font-extrabold text-indigo-650 dark:text-indigo-400 leading-none">
+          <div className="text-lg sm:text-2xl font-extrabold text-indigo-650 dark:text-indigo-400 leading-none tabular-nums">
             {monthlyTarget && monthlyTarget > 0 ? `${progressPercent.toFixed(1)}%` : "—"}
           </div>
         </div>
@@ -248,6 +256,7 @@ export const Monthly: React.FC = () => {
                 <YAxis 
                   axisLine={false} 
                   tickLine={false} 
+                  width={46}
                   tick={{ fill: '#64748b', fontSize: 10, fontWeight: 500 }}
                   tickFormatter={(val) => {
                     if (val >= 10000000) return `₹${(val / 10000000).toFixed(1)}Cr`;
@@ -268,7 +277,11 @@ export const Monthly: React.FC = () => {
       </div>
 
       {/* Investment Modal */}
-      <InvestmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      {isModalOpen && (
+        <Suspense fallback={null}>
+          <InvestmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -84,25 +84,26 @@ export const Settings: React.FC = () => {
       <div className="grid grid-cols-1 gap-6">
 
         {/* Investor Profile Card */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-500">
             Investor Profile
           </h3>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 min-w-0">
               <img
                 src={userProfile.avatarUrl}
                 alt="Profile Avatar"
+                loading="lazy"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=256&auto=format&fit=crop';
                 }}
-                className="h-14 w-14 rounded-full object-cover shadow-sm ring-2 ring-indigo-500/20"
+                className="h-14 w-14 rounded-full object-cover shadow-sm ring-2 ring-indigo-500/20 shrink-0"
               />
-              <div>
-                <h4 className="font-extrabold text-base text-slate-900 dark:text-white m-0">
+              <div className="min-w-0">
+                <h4 className="font-extrabold text-base text-slate-900 dark:text-white m-0 truncate">
                   {userProfile.fullName}
                 </h4>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 m-0 mt-0.5">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 m-0 mt-0.5 truncate">
                   {userProfile.email}
                 </p>
                 <span className="inline-block mt-1 text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900/40">
@@ -111,8 +112,9 @@ export const Settings: React.FC = () => {
               </div>
             </div>
             <button
+              type="button"
               onClick={openEditProfile}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95 min-h-[44px] w-full sm:w-auto shrink-0"
             >
               <span>Edit Profile</span>
             </button>
@@ -120,16 +122,16 @@ export const Settings: React.FC = () => {
         </section>
 
         {/* Appearance Configuration */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-500">
             Theme Configuration
           </h3>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-sm text-slate-800 dark:text-slate-250">
+              <p className="font-semibold text-sm text-slate-800 dark:text-slate-250 m-0">
                 Application Style Mode
               </p>
-              <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5">
+              <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5 m-0">
                 Toggle between Light mode and Dark mode layouts.
               </p>
             </div>
@@ -138,7 +140,7 @@ export const Settings: React.FC = () => {
         </section>
 
         {/* Currency Preferences */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-500">
             Currency Selector
           </h3>
@@ -176,7 +178,7 @@ export const Settings: React.FC = () => {
         </section>
 
         {/* Savings targets */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-500">
             Monthly Target Setup
           </h3>
@@ -196,18 +198,19 @@ export const Settings: React.FC = () => {
               <input
                 id="target-input"
                 type="number"
+                inputMode="decimal"
                 value={monthlyTarget || ''}
                 onChange={handleTargetChange}
                 placeholder="0"
                 min="0"
-                className="block w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-3 pl-9 pr-4 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                className="block w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-3 pl-9 pr-4 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white min-h-[44px]"
               />
             </div>
           </div>
         </section>
 
         {/* Database administration */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-500">
             Data Portability & Portfolios
           </h3>
@@ -268,21 +271,21 @@ export const Settings: React.FC = () => {
         </section>
 
         {/* Cloud Sync Configuration */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-555">
             Cloud Synchronization
           </h3>
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <p className="font-semibold text-sm text-slate-800 dark:text-slate-250">
+                <p className="font-semibold text-sm text-slate-800 dark:text-slate-250 m-0">
                   FridayTrack Cloud Service
                 </p>
-                <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5">
+                <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5 m-0">
                   Securely backing up real investments to your personal cloud database.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <span className={`h-2.5 w-2.5 rounded-full ${userEmail ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-700'}`}></span>
                 <span className={`text-xs font-semibold ${userEmail ? 'text-emerald-600 dark:text-emerald-450' : 'text-slate-400 dark:text-slate-500'}`}>
                   {userEmail ? 'Connected' : 'Not connected'}
@@ -291,7 +294,7 @@ export const Settings: React.FC = () => {
             </div>
 
             {userEmail && (
-              <div className="text-xs text-slate-450 dark:text-slate-500">
+              <div className="text-xs text-slate-450 dark:text-slate-500 break-all">
                 Logged in as: <span className="font-semibold text-slate-650 dark:text-slate-350">{userEmail}</span>
               </div>
             )}
@@ -317,13 +320,14 @@ export const Settings: React.FC = () => {
                 </span>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 w-full sm:w-auto">
                 <button
+                  type="button"
                   onClick={async () => {
                     await migrateLocalData();
                   }}
                   disabled={isSyncing}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/20 bg-indigo-500 hover:bg-indigo-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-semibold text-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/20 bg-indigo-500 hover:bg-indigo-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-semibold text-xs transition-all cursor-pointer disabled:opacity-50 min-h-[44px]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                   <span>{isSyncing ? 'Syncing...' : 'Sync Local Data'}</span>
@@ -340,26 +344,27 @@ export const Settings: React.FC = () => {
         </section>
 
         {/* Account & Security */}
-        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl p-4 sm:p-6 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0 mb-4 pb-2 border-b border-slate-100 dark:border-slate-850 uppercase tracking-wider text-[11px] text-slate-400 dark:text-slate-500">
             Account & Security
           </h3>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-sm text-slate-800 dark:text-slate-250">
+              <p className="font-semibold text-sm text-slate-800 dark:text-slate-250 m-0">
                 Log Out of Account
               </p>
-              <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5">
+              <p className="text-xs text-slate-400 dark:text-slate-550 mt-0.5 m-0">
                 Sign out of your session on this device.
               </p>
             </div>
             <button
+              type="button"
               onClick={() => {
                 if (window.confirm('Are you sure you want to log out?')) {
                   supabase.auth.signOut();
                 }
               }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-500/10 hover:bg-red-50 dark:hover:bg-red-500/5 text-red-650 dark:text-red-450 font-semibold text-xs transition-all cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-500/10 hover:bg-red-50 dark:hover:bg-red-500/5 text-red-650 dark:text-red-450 font-semibold text-xs transition-all cursor-pointer min-h-[44px]"
             >
               Log Out
             </button>
