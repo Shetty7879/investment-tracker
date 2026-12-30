@@ -7,6 +7,7 @@ import { DatePickerField, formatYMDDate, normalizeYMDString, parseYMDDate } from
 import {
   normalizePersonKey,
   resolveCanonicalPersonName,
+  roundRupees,
   searchPeopleSummaries,
 } from '../services/moneyTrackerService';
 
@@ -153,8 +154,8 @@ export const MoneyModal: React.FC<MoneyModalProps> = ({
     const payload = {
       type,
       personName: canonicalName,
-      amount: amountNum,
-      amountPaid: recordToEdit ? recordToEdit.amountPaid : 0,
+      amount: roundRupees(amountNum),
+      amountPaid: recordToEdit ? roundRupees(recordToEdit.amountPaid) : 0,
       date,
       dueDate: dueDate || undefined,
       note: note.trim() || undefined,

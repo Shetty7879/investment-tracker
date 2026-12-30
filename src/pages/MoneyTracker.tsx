@@ -13,8 +13,11 @@ const PaymentModal = lazy(() =>
 import {
   buildMarkedAllPaidForPerson,
   buildPersonSummaries,
+  filterAndSortPersonGroups,
   mutateRepaymentOnRecord,
-  normalizePersonKey,
+  splitPersonGroupsByCompletion,
+  type MoneySortOption,
+  type MoneyViewMode,
   type PersonMoneyGroup,
   type PersonMoneyTransaction,
 } from '../services/moneyTrackerService';
@@ -34,12 +37,6 @@ import {
   ChevronUp,
   Search,
 } from 'lucide-react';
-
-type SortOptionType =
-  | 'latest'
-  | 'highest-remaining'
-  | 'lowest-remaining'
-  | 'alphabetical';
 
 const getStatusBadgeStyle = (status: string, overdue: string) => {
   if (status === 'Fully Paid') {
@@ -85,11 +82,12 @@ export const MoneyTracker: React.FC = () => {
   // Expanded person history keys
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
-  // Filters state
+  // View Mode (Active vs Completed / Paid History) & Filters state
+  const [viewMode, setViewMode] = useState<MoneyViewMode>('active');
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 180);
   const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [sortOption, setSortOption] = useState<SortOptionType>('latest');
+  const [sortOption, setSortOption] = useState<MoneySortOption>('latest');
 
   const toggleExpanded = (personKey: string) => {
     setExpandedKeys((prev) => ({ ...prev, [personKey]: !prev[personKey] }));
@@ -194,37 +192,39 @@ export const MoneyTracker: React.FC = () => {
   const totalReceived = receiveGroups.reduce((sum, g) => sum + g.totalPaid, 0);
   const totalPaid = giveGroups.reduce((sum, g) => sum + g.totalPaid, 0);
 
-  const filterAndSortGroups = (groups: PersonMoneyGroup[]) => {
-    const q = normalizePersonKey(debouncedSearchQuery);
-    const filtered = groups.filter((g) => {
-      if (statusFilter !== 'All' && g.status !== statusFilter) return false;
-      if (q) {
-        const matchesName = normalizePersonKey(g.personName).includes(q);
-        const matchesNote = g.transactions.some((tx) =>
-          (tx.note || '').toLowerCase().includes(q)
-        );
-        if (!matchesName && !matchesNote) return false;
-      }
-      return true;
-    });
+  const { active: activeReceiveGroups, completed: completedReceiveGroups } = useMemo(
+    () => splitPersonGroupsByCompletion(receiveGroups),
+    [receiveGroups]
+  );
+  const { active: activeGiveGroups, completed: completedGiveGroups } = useMemo(
+    () => splitPersonGroupsByCompletion(giveGroups),
+    [giveGroups]
+  );
 
-    return [...filtered].sort((a, b) => {
-      switch (sortOption) {
-        case 'highest-remaining':
-          return b.remainingAmount - a.remainingAmount;
-        case 'lowest-remaining':
-          return a.remainingAmount - b.remainingAmount;
-        case 'alphabetical':
-          return a.personName.localeCompare(b.personName);
-        case 'latest':
-        default:
-          return (b.latestDate || '').localeCompare(a.latestDate || '');
-      }
-    });
-  };
+  const activeTotalCount = activeReceiveGroups.length + activeGiveGroups.length;
+  const completedTotalCount = completedReceiveGroups.length + completedGiveGroups.length;
 
-  const finalReceiveGroups = filterAndSortGroups(receiveGroups);
-  const finalGiveGroups = filterAndSortGroups(giveGroups);
+  const finalReceiveGroups = useMemo(
+    () =>
+      filterAndSortPersonGroups(receiveGroups, {
+        viewMode,
+        statusFilter,
+        searchQuery: debouncedSearchQuery,
+        sortOption,
+      }),
+    [receiveGroups, viewMode, statusFilter, debouncedSearchQuery, sortOption]
+  );
+
+  const finalGiveGroups = useMemo(
+    () =>
+      filterAndSortPersonGroups(giveGroups, {
+        viewMode,
+        statusFilter,
+        searchQuery: debouncedSearchQuery,
+        sortOption,
+      }),
+    [giveGroups, viewMode, statusFilter, debouncedSearchQuery, sortOption]
+  );
 
   const renderHistoryList = (group: PersonMoneyGroup) => (
     <div className="bg-slate-50/80 dark:bg-[#090c12] border-t border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 py-3.5 space-y-2">
@@ -338,22 +338,54 @@ export const MoneyTracker: React.FC = () => {
     dueLabel: string;
     settledLabel: string;
     iconColor: string;
+    completedCountInDirection?: number;
   }) => {
-    const { type, title, groups, emptyText, dateLabel, dueLabel, settledLabel, iconColor } = params;
+    const {
+      type,
+      title,
+      groups,
+      emptyText,
+      dateLabel,
+      dueLabel,
+      settledLabel,
+      iconColor,
+      completedCountInDirection = 0,
+    } = params;
 
     return (
       <div className="space-y-3">
-        <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-855 pb-2">
-          <Coins className={`h-4.5 w-4.5 ${iconColor}`} />
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white m-0">{title}</h3>
-          <span className="text-[10px] text-slate-400 font-bold">
-            ({groups.length} {groups.length === 1 ? 'person' : 'people'})
-          </span>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-855 pb-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Coins className={`h-4.5 w-4.5 ${iconColor}`} />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white m-0">{title}</h3>
+            <span className="text-[10px] text-slate-400 font-bold">
+              ({groups.length} {groups.length === 1 ? 'person' : 'people'})
+            </span>
+          </div>
+          {viewMode === 'active' && completedCountInDirection > 0 && (
+            <button
+              type="button"
+              onClick={() => setViewMode('completed')}
+              className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+            >
+              {completedCountInDirection} settled in Completed History
+            </button>
+          )}
         </div>
 
         {groups.length === 0 ? (
-          <div className="bg-slate-50/55 dark:bg-[#0d0f17]/40 border border-slate-150 dark:border-slate-850 p-6 rounded-2xl text-center text-slate-400 font-semibold">
-            {emptyText}
+          <div className="bg-slate-50/55 dark:bg-[#0d0f17]/40 border border-slate-150 dark:border-slate-850 p-6 rounded-2xl text-center text-slate-400 font-semibold space-y-2">
+            <p className="m-0">{emptyText}</p>
+            {viewMode === 'active' && completedCountInDirection > 0 && !debouncedSearchQuery.trim() && statusFilter === 'All' && (
+              <button
+                type="button"
+                onClick={() => setViewMode('completed')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-bold hover:bg-emerald-500/15 transition-colors cursor-pointer"
+              >
+                <CheckCircle className="h-3.5 w-3.5" />
+                <span>View {completedCountInDirection} Settled in Completed History</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-850 rounded-2xl shadow-sm overflow-hidden">
@@ -693,6 +725,63 @@ export const MoneyTracker: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-6 animate-fade-in">
+          {/* Active vs Completed / Paid History Toggle */}
+          <div
+            role="tablist"
+            aria-label="Money tracker completion filter"
+            className="inline-flex w-full sm:w-auto items-center gap-1 rounded-2xl bg-white dark:bg-[#0d0f17] border border-slate-200 dark:border-slate-855 p-1.5 shadow-sm"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'active'}
+              onClick={() => {
+                setViewMode('active');
+                if (statusFilter === 'Fully Paid') setStatusFilter('All');
+              }}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer min-h-[44px] sm:min-h-[38px] ${
+                viewMode === 'active'
+                  ? 'bg-indigo-650 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-900/50'
+              }`}
+            >
+              <span>Active</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                  viewMode === 'active'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {activeTotalCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'completed'}
+              onClick={() => setViewMode('completed')}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer min-h-[44px] sm:min-h-[38px] ${
+                viewMode === 'completed'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-900/50'
+              }`}
+            >
+              <CheckCircle className="h-3.5 w-3.5" />
+              <span>Completed History</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                  viewMode === 'completed'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {completedTotalCount}
+              </span>
+            </button>
+          </div>
+
           {/* Controls Bar */}
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 sm:gap-4 bg-white dark:bg-[#0d0f17] p-3.5 sm:p-4 border border-slate-200 dark:border-slate-855 rounded-2xl shadow-sm">
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full xl:w-auto">
@@ -707,27 +796,34 @@ export const MoneyTracker: React.FC = () => {
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-555 mr-1 flex items-center gap-1">
-                  <Filter className="h-3 w-3" /> Status:
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {['All', 'Pending', 'Partially Paid', 'Fully Paid'].map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setStatusFilter(f)}
-                      className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border min-h-[40px] sm:min-h-[34px] ${
-                        statusFilter === f
-                          ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 shadow-sm'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-indigo-50/40 dark:hover:bg-slate-800/50 hover:text-indigo-650 dark:hover:text-indigo-400'
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
+              {viewMode === 'active' ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-555 mr-1 flex items-center gap-1">
+                    <Filter className="h-3 w-3" /> Status:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['All', 'Pending', 'Partially Paid'].map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setStatusFilter(f)}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border min-h-[40px] sm:min-h-[34px] ${
+                          statusFilter === f
+                            ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/30 text-indigo-700 dark:text-indigo-400 shadow-sm'
+                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-indigo-50/40 dark:hover:bg-slate-800/50 hover:text-indigo-650 dark:hover:text-indigo-400'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
+                  <CheckCircle className="h-3.5 w-3.5" />
+                  <span>Showing Fully Paid & Settled History</span>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5 w-full sm:w-auto">
@@ -736,12 +832,16 @@ export const MoneyTracker: React.FC = () => {
               </span>
               <select
                 value={sortOption}
-                onChange={(e) => setSortOption(e.target.value as SortOptionType)}
+                onChange={(e) => setSortOption(e.target.value as MoneySortOption)}
                 className="w-full sm:w-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-transparent py-2 px-3 text-xs font-bold outline-none focus:border-indigo-500 text-slate-950 dark:text-white dark:bg-[#0d0f17] min-h-[44px]"
               >
                 <option value="latest">Latest Entries</option>
-                <option value="highest-remaining">Highest Remaining</option>
-                <option value="lowest-remaining">Lowest Remaining</option>
+                <option value="highest-remaining">
+                  {viewMode === 'completed' ? 'Highest Total' : 'Highest Remaining'}
+                </option>
+                <option value="lowest-remaining">
+                  {viewMode === 'completed' ? 'Lowest Total' : 'Lowest Remaining'}
+                </option>
                 <option value="alphabetical">Alphabetical</option>
               </select>
             </div>
@@ -749,24 +849,38 @@ export const MoneyTracker: React.FC = () => {
 
           {renderGroupSection({
             type: 'receive',
-            title: '💰 Money I Need to Receive',
+            title:
+              viewMode === 'completed'
+                ? '✅ Completed History — Money Received'
+                : '💰 Money I Need to Receive',
             groups: finalReceiveGroups,
-            emptyText: 'No money to receive matching your active filter.',
+            emptyText:
+              viewMode === 'completed'
+                ? 'No fully paid receive records found.'
+                : 'No pending or partially paid receive entries matching your filter.',
             dateLabel: 'Latest Date',
             dueLabel: 'Expected Return',
             settledLabel: 'Received',
             iconColor: 'text-emerald-500',
+            completedCountInDirection: completedReceiveGroups.length,
           })}
 
           {renderGroupSection({
             type: 'give',
-            title: '💸 Money I Need to Give',
+            title:
+              viewMode === 'completed'
+                ? '✅ Completed History — Money Settled'
+                : '💸 Money I Need to Give',
             groups: finalGiveGroups,
-            emptyText: 'No money to give matching your active filter.',
+            emptyText:
+              viewMode === 'completed'
+                ? 'No fully settled give records found.'
+                : 'No pending or partially paid give entries matching your filter.',
             dateLabel: 'Latest Date',
             dueLabel: 'Due Date',
             settledLabel: 'Paid',
             iconColor: 'text-rose-500',
+            completedCountInDirection: completedGiveGroups.length,
           })}
         </div>
       )}

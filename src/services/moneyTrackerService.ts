@@ -38,19 +38,50 @@ export interface PersonMoneyGroup {
   transactions: PersonMoneyTransaction[];
 }
 
-export const getRemainingAmount = (record: Pick<MoneyRecord, 'amount' | 'amountPaid'>): number => {
-  return Math.max(0, record.amount - record.amountPaid);
+export const roundRupees = (value: number | undefined | null): number => {
+  const num = Number(value);
+  if (!isFinite(num) || isNaN(num)) return 0;
+  const rounded = Math.round((num + (num >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
 };
 
-export const getStatus = (record: Pick<MoneyRecord, 'amount' | 'amountPaid'>): MoneyRecordStatus => {
-  const remaining = record.amount - record.amountPaid;
-  if (remaining <= 0) return 'Fully Paid';
-  if (record.amountPaid > 0 && record.amountPaid < record.amount) return 'Partially Paid';
+export const resolveRecordPaidAmount = (
+  record: Pick<MoneyRecord, 'amount' | 'amountPaid' | 'payments'>
+): number => {
+  const total = Math.max(0, roundRupees(record.amount));
+  const storedPaid = Math.max(0, roundRupees(record.amountPaid));
+  const payments = Array.isArray(record.payments) ? record.payments : null;
+  if (!payments) {
+    return Math.min(total, storedPaid);
+  }
+  const paymentsSum = roundRupees(
+    payments.reduce((sum, p) => sum + (p && p.amount > 0 ? roundRupees(p.amount) : 0), 0)
+  );
+  return Math.min(total, Math.max(paymentsSum, storedPaid));
+};
+
+export const getRemainingAmount = (
+  record: Pick<MoneyRecord, 'amount' | 'amountPaid' | 'payments'>
+): number => {
+  const total = Math.max(0, roundRupees(record.amount));
+  const paid = resolveRecordPaidAmount(record);
+  const remaining = roundRupees(total - paid);
+  return remaining <= 0 ? 0 : remaining;
+};
+
+export const getStatus = (
+  record: Pick<MoneyRecord, 'amount' | 'amountPaid' | 'payments'>
+): MoneyRecordStatus => {
+  const total = Math.max(0, roundRupees(record.amount));
+  const paid = resolveRecordPaidAmount(record);
+  const remaining = roundRupees(total - paid);
+  if (total <= 0 || remaining <= 0) return 'Fully Paid';
+  if (paid > 0) return 'Partially Paid';
   return 'Pending';
 };
 
-export const getOverdueStatus = (record: Pick<MoneyRecord, 'amount' | 'amountPaid' | 'dueDate'>, referenceDate: Date = new Date()): MoneyRecordOverdueStatus => {
-  const remaining = record.amount - record.amountPaid;
+export const getOverdueStatus = (record: Pick<MoneyRecord, 'amount' | 'amountPaid' | 'payments' | 'dueDate'>, referenceDate: Date = new Date()): MoneyRecordOverdueStatus => {
+  const remaining = getRemainingAmount(record);
   if (remaining <= 0) return 'On Track';
   if (!record.dueDate) return 'On Track';
 
@@ -175,9 +206,13 @@ export const buildPersonSummaries = (
     const personKey = normalizePersonKey(groupRecords[0].personName);
     const personName = groupRecords[0].personName.trim();
 
-    const totalAmount = groupRecords.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-    const totalPaid = groupRecords.reduce((sum, r) => sum + (Number(r.amountPaid) || 0), 0);
-    const remainingAmount = Math.max(0, Math.round((totalAmount - totalPaid) * 100) / 100);
+    const totalAmount = roundRupees(
+      groupRecords.reduce((sum, r) => sum + Math.max(0, roundRupees(r.amount)), 0)
+    );
+    const totalPaid = roundRupees(
+      groupRecords.reduce((sum, r) => sum + resolveRecordPaidAmount(r), 0)
+    );
+    const remainingAmount = getRemainingAmount({ amount: totalAmount, amountPaid: totalPaid });
 
     const status = getStatus({ amount: totalAmount, amountPaid: totalPaid });
 
@@ -233,6 +268,90 @@ export const buildPersonSummaries = (
   return groups;
 };
 
+export type MoneySortOption =
+  | 'latest'
+  | 'highest-remaining'
+  | 'lowest-remaining'
+  | 'alphabetical';
+
+export type MoneyViewMode = 'active' | 'completed';
+
+export const isPersonGroupSettled = (
+  group: Pick<PersonMoneyGroup, 'remainingAmount' | 'status'>
+): boolean => {
+  return roundRupees(group.remainingAmount) <= 0 || group.status === 'Fully Paid';
+};
+
+export const splitPersonGroupsByCompletion = (
+  groups: PersonMoneyGroup[]
+): { active: PersonMoneyGroup[]; completed: PersonMoneyGroup[] } => {
+  const active: PersonMoneyGroup[] = [];
+  const completed: PersonMoneyGroup[] = [];
+
+  groups.forEach((group) => {
+    if (isPersonGroupSettled(group)) {
+      completed.push(group);
+    } else {
+      active.push(group);
+    }
+  });
+
+  return { active, completed };
+};
+
+export const filterAndSortPersonGroups = (
+  groups: PersonMoneyGroup[],
+  options: {
+    viewMode?: MoneyViewMode;
+    statusFilter?: string;
+    searchQuery?: string;
+    sortOption?: MoneySortOption;
+  }
+): PersonMoneyGroup[] => {
+  const {
+    viewMode = 'active',
+    statusFilter = 'All',
+    searchQuery = '',
+    sortOption = 'latest',
+  } = options;
+
+  const { active, completed } = splitPersonGroupsByCompletion(groups);
+  const viewPool = viewMode === 'completed' ? completed : active;
+  const q = normalizePersonKey(searchQuery);
+
+  const filtered = viewPool.filter((g) => {
+    if (viewMode === 'active' && statusFilter !== 'All' && g.status !== statusFilter) {
+      return false;
+    }
+    if (q) {
+      const matchesName = normalizePersonKey(g.personName).includes(q);
+      const matchesNote = g.transactions.some((tx) =>
+        (tx.note || '').toLowerCase().includes(q)
+      );
+      if (!matchesName && !matchesNote) return false;
+    }
+    return true;
+  });
+
+  return [...filtered].sort((a, b) => {
+    switch (sortOption) {
+      case 'highest-remaining': {
+        const diff = b.remainingAmount - a.remainingAmount;
+        return diff !== 0 ? diff : b.totalAmount - a.totalAmount;
+      }
+      case 'lowest-remaining': {
+        const diff = a.remainingAmount - b.remainingAmount;
+        return diff !== 0 ? diff : a.totalAmount - b.totalAmount;
+      }
+      case 'alphabetical':
+        return a.personName.localeCompare(b.personName);
+      case 'latest':
+      default:
+        return (b.latestDate || '').localeCompare(a.latestDate || '');
+    }
+  });
+};
+
 export const searchPeopleSummaries = (
   records: MoneyRecord[],
   query: string,
@@ -271,7 +390,7 @@ export const applyRepaymentToPersonRecords = (params: {
     .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
     .map((r) => r.id);
 
-  let remainingToAllocate = paymentAmount;
+  let remainingToAllocate = roundRupees(paymentAmount);
   const allocations = new Map<string, number>();
 
   for (const id of matchingIdsOrdered) {
@@ -280,8 +399,8 @@ export const applyRepaymentToPersonRecords = (params: {
     const recRemaining = getRemainingAmount(rec);
     const alloc = Math.min(recRemaining, remainingToAllocate);
     if (alloc > 0) {
-      allocations.set(id, Math.round(alloc * 100) / 100);
-      remainingToAllocate = Math.round((remainingToAllocate - alloc) * 100) / 100;
+      allocations.set(id, roundRupees(alloc));
+      remainingToAllocate = roundRupees(remainingToAllocate - alloc);
     }
   }
 
@@ -298,9 +417,10 @@ export const applyRepaymentToPersonRecords = (params: {
       createdAt: nowIso,
     };
 
+    const currentPaid = resolveRecordPaidAmount(r);
     return {
       ...r,
-      amountPaid: Math.min(r.amount, Math.round((r.amountPaid + alloc) * 100) / 100),
+      amountPaid: Math.min(roundRupees(r.amount), roundRupees(currentPaid + alloc)),
       payments: [...existingPayments, newPayment],
       updatedAt: nowIso,
     };
@@ -355,21 +475,21 @@ export const mutateRepaymentOnRecord = (params: {
   const { record, repaymentId, action, isLegacySettlement, updatedAmount, updatedDate, updatedNote } = params;
   const nowIso = new Date().toISOString();
   const payments = Array.isArray(record.payments) ? [...record.payments] : [];
-  const paymentsSumBefore = payments.reduce((s, p) => s + (p.amount || 0), 0);
-  const legacyPaid = Math.max(0, Math.round((record.amountPaid - paymentsSumBefore) * 100) / 100);
+  const paymentsSumBefore = roundRupees(payments.reduce((s, p) => s + roundRupees(p.amount || 0), 0));
+  const legacyPaid = Math.max(0, roundRupees(record.amountPaid - paymentsSumBefore));
 
   if (isLegacySettlement) {
     if (action === 'delete') {
       return {
         ...record,
-        amountPaid: Math.round(paymentsSumBefore * 100) / 100,
+        amountPaid: paymentsSumBefore,
         updatedAt: nowIso,
       };
     }
-    const nextLegacy = Math.max(0, Number(updatedAmount) || 0);
+    const nextLegacy = Math.max(0, roundRupees(updatedAmount));
     return {
       ...record,
-      amountPaid: Math.min(record.amount, Math.round((paymentsSumBefore + nextLegacy) * 100) / 100),
+      amountPaid: Math.min(roundRupees(record.amount), roundRupees(paymentsSumBefore + nextLegacy)),
       updatedAt: nowIso,
     };
   }
@@ -382,17 +502,17 @@ export const mutateRepaymentOnRecord = (params: {
       if (p.id !== repaymentId) return p;
       return {
         ...p,
-        amount: updatedAmount !== undefined ? Math.max(0, updatedAmount) : p.amount,
+        amount: updatedAmount !== undefined ? Math.max(0, roundRupees(updatedAmount)) : p.amount,
         date: updatedDate || p.date,
         note: updatedNote !== undefined ? (updatedNote.trim() || undefined) : p.note,
       };
     });
   }
 
-  const nextPaymentsSum = nextPayments.reduce((s, p) => s + (p.amount || 0), 0);
+  const nextPaymentsSum = roundRupees(nextPayments.reduce((s, p) => s + roundRupees(p.amount || 0), 0));
   const nextTotalPaid = Math.min(
-    record.amount,
-    Math.round((legacyPaid + nextPaymentsSum) * 100) / 100
+    roundRupees(record.amount),
+    roundRupees(legacyPaid + nextPaymentsSum)
   );
 
   return {
